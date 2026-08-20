@@ -1,0 +1,31 @@
+# SSH keys and secrets
+*.key
+*.pem
+*.ppk
+*_ed25519
+*_rsa
+*.securestring.txt
+ssh/
+secrets/
+
+# Environment configuration
+*.test.psd1
+*.production.psd1
+*.local.psd1
+
+# Generated data
+Data/
+Logs/
+Archive/
+*.csv
+*.zip
+*.HASH
+*.DONE
+*.ack
+*.error
+*.part
+*.tmp
+
+# Temporary files
+*.clixml
+*.bak
