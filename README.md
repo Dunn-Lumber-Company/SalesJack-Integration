@@ -276,7 +276,7 @@ Production deployment is a separate controlled release.
 6. Deploy the OrderHeader export index during an approved maintenance window.
 7. Deploy SQL objects in dependency order.
 8. Deploy PowerShell from the tagged repository release.
-9. apply production NTFS permissions.
+9. Apply production NTFS permissions.
 10. Create disabled/manual SQL Agent jobs.
 11. Run one small reference-table export without SFTP.
 12. Run one controlled SFTP delivery.
