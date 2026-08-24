@@ -1,7 +1,7 @@
 USE [bttest]
 GO
 
-/****** Object:  StoredProcedure [dbo].[SalesJackDataExport_Test]    Script Date: 8/20/2026 10:36:53 AM ******/
+/****** Object: StoredProcedure [dbo].[SalesJackDataExport_Test]  Environment: BTTest ******/
 SET ANSI_NULLS ON
 GO
 
@@ -10,14 +10,14 @@ GO
 
 
 /*
-    File:        019_Create_SalesJackDataExport_Phase7_SalesAnalysis3_BTTest.sql
+    File:        003_SalesJackDataExport_BTTest.sql
     Procedure:   dbo.SalesJackDataExport_Test
     Purpose:     Add the Phase 7 SalesAnalysis3 RANGE_REPLACE dataset to the
                  existing SalesJack exports.
     Environment: BTTest only.
 
     Prerequisite:
-      Run 016_Update_SalesJack_Csv_Helpers_RangeNames_BTTest.sql first.
+      Run 001_SalesJackCsvText_BTTest.sql and 002_SalesJackWriteCsv_BTTest.sql first.
 
     Phase 1 datasets:
       Branch, CustomerType, Department, Job, OrderStatus, Per, ProductType,
@@ -46,7 +46,7 @@ GO
     This procedure replaces the CustomerType-only BTTest procedure.
 */
 
-ALTER   PROCEDURE [dbo].[SalesJackDataExport_Test]
+CREATE OR ALTER PROCEDURE [dbo].[SalesJackDataExport_Test]
     @ExportData         varchar(50)  = 'ALL',
     @IncrementalExport  bit          = 0,
     @DataExportDateFrom datetime2(0) = NULL,
@@ -65,7 +65,7 @@ BEGIN
     IF OBJECT_ID(N'dbo.SalesJackCsvText_Test', N'FN') IS NULL
        OR OBJECT_ID(N'dbo.SalesJackWriteCsv_Test', N'P') IS NULL
     BEGIN
-        RAISERROR('SalesJack CSV helpers are missing. Run script 016 first.', 16, 1);
+        RAISERROR('SalesJack CSV helpers are missing. Run scripts 001 and 002 first.', 16, 1);
         RETURN;
     END;
 
@@ -1128,4 +1128,3 @@ BEGIN
     END CATCH;
 END;
 GO
-
