@@ -209,7 +209,7 @@ Do not add `-EnableSftp` until the SFTP implementation gaps below are closed and
 
 ## Target SFTP contract
 
-SalesJack provides an Azure Blob Storage SFTP endpoint.
+SalesJack provides an Azure Blob Storage SFTP endpoint. The operational contract is defined in [`docs/SFTP_PUBLICATION_PROTOCOL.md`](docs/SFTP_PUBLICATION_PROTOCOL.md).
 
 | Item | Contract |
 |---|---|
