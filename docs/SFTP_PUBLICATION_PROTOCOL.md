@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This contract defines when a dated SalesJack SFTP folder is complete and safe to ingest.
+This contract defines when a dated SalesJack SFTP folder is complete and safe to ingest. A complete folder is published as one package from an isolated staging directory. Individual export invocations do not publish completion markers for a multi-file package.
 
 ## Remote layout
 
@@ -59,7 +59,7 @@ SalesJack must not ingest a dated folder before the folder-level `.status/.DONE`
 2. Generate every SHA-256 HASH file locally.
 3. Connect using the dedicated RSA-4096 SSH key and strict host-key verification.
 4. Create the dated directory and `.status` directory when absent.
-5. Fail without overwriting if any intended final file, temporary file, or completion marker already exists.
+5. Fail without overwriting if the dated payload directory or status directory contains any existing file.
 6. Upload all CSV and HASH files with a `.part` suffix.
 7. Compare every remote temporary file size with its local file size.
 8. Rename all payload files to their final names.
@@ -67,7 +67,8 @@ SalesJack must not ingest a dated folder before the folder-level `.status/.DONE`
 10. Upload the zero-byte completion marker as `.DONE.part`.
 11. Verify that the remote marker is zero bytes.
 12. Rename it to `.status/.DONE`.
-13. Archive the local CSV and HASH files.
+13. Retain the local CSV and HASH package until SalesJack acknowledges ingestion.
+14. Archive the acknowledged package according to the retention policy.
 
 ## Failure behavior
 
@@ -87,4 +88,4 @@ The controlled schema-review delivery to `/2026-08-25` completed with:
 - 417,805,991 CSV bytes
 - No remaining `.part` files
 
-The initial test included per-file completion markers based on earlier guidance. SalesJack manually created the authoritative `/2026-08-25/.status/.DONE` marker for ingestion testing. Future runs use only the folder-level marker.
+The initial test included per-file completion markers based on earlier guidance. SalesJack manually created the authoritative `/2026-08-25/.status/.DONE` marker for ingestion testing. Future runs use only the folder-level marker. The complete-folder workflow is implemented by `src/powershell/Publish-SalesJackPackage.ps1` and requires a controlled SFTP validation before production use.
