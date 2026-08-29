@@ -6,7 +6,7 @@ The integration extracts CSV files on the SQL Server, validates them in PowerShe
 
 ## Current status
 
-**BTTest export and validation are proven. SFTP authentication is awaiting correction of the authorized public key on the SalesJack Azure local user. Production deployment has not started.**
+**BTTest export, validation, RSA SFTP authentication, and controlled schema-review delivery are proven. Production deployment has not started.**
 
 Validated as of August 2026:
 
@@ -17,7 +17,9 @@ Validated as of August 2026:
 - SalesAnalysis3 exact duplicate rows are intentionally preserved.
 - PowerShell execution succeeds interactively and under the SQL Server Agent service account.
 - Outbound TCP 22, DNS resolution, and strict Azure SFTP host-key validation succeed.
-- Private-key authentication reaches Azure, but Azure currently returns `Server refused our key`.
+- RSA-4096 private-key authentication succeeds.
+- A controlled 33-dataset schema-review package was uploaded with 33 SHA-256 hash files.
+- Nightly completion is signaled by one zero-byte `/YYYY-MM-DD/.status/.DONE` marker.
 
 ## Architecture
 
@@ -47,6 +49,7 @@ The current PowerShell script is hardcoded for BTTest. It must be made environme
 src/
   powershell/
     SalesJackDataExport.ps1
+    Publish-SalesJackPackage.ps1
   sql/
     001_SalesJackCsvText_BTTest.sql
     002_SalesJackWriteCsv_BTTest.sql
@@ -54,6 +57,7 @@ src/
     004_Create_OrderHeader_Export_Index_BTTest.sql
     005_Create_SQLAgent_Job_BTTest.sql
     006_Create_InvoicePackage_Job_BTTest.sql
+    007_Verify_Requested_Columns_BTTest.sql
 config/
 deploy/
 docs/
@@ -123,7 +127,9 @@ BisTrack testing confirmed that line changes update `OrderHeader.DateTimeLastMod
 
 The five-column combination is a validation key, not a guaranteed unique database key.
 
-A 12-month review examined 1,743,769 rows. It found 1,137 duplicate key groups containing 2,274 rows. Every duplicate group consisted of exact duplicate source rows on January 31, 2026. These records must be preserved. SalesJack replaces the declared `DocumentDate` range and must not deduplicate the staged file.
+A production review examined every day from January 1, 2022 through the current 2026 data. It found 1,137 duplicate key groups containing 2,274 rows, all on January 31, 2026. Every affected group contained two rows that were exactly equal across the delivered source fields. Deduplicating those rows matched all 950 invoice headers and all 66 credit-note headers tested; counting both copies doubled sales, cost, and quantity for affected documents.
+
+The raw landing layer retains the delivered files unchanged. The curated SalesAnalysis3 model suppresses only rows that are exactly equal across all delivered columns. A repeated five-column validation key with any differing delivered value is retained and flagged for review. BTTest contains SalesAnalysis3 data only through October 21, 2024, so the January 2026 production defect is not present in the test payloads.
 
 ## CSV rules
 
@@ -203,35 +209,49 @@ SalesAnalysis3 range:
     -ArchiveAfterValidation
 ```
 
-Do not add `-EnableSftp` until the SFTP implementation gaps below are closed and authentication passes.
+Do not use `-EnableSftp` to publish one component of a larger nightly or backfill package. Generate and validate every CSV locally, copy the complete set into an isolated staging folder, and publish the package once:
+
+```powershell
+& 'C:\Scripts\SalesJack\Publish-SalesJackPackage.ps1' \
+    -StagingFolder 'C:\Scripts\SalesJack\Data\SchemaReview_YYYYMMDDTHHMMSSZ' \
+    -ExpectedCsvCount 5 \
+    -RemoteDate ([datetime]'2026-08-28')
+```
+
+The package publisher creates and validates one HASH per CSV, refuses an occupied remote date folder, uploads every payload as `.part`, verifies byte counts, publishes all final payload names, and writes one `/.status/.DONE` marker last. It retains the local package until SalesJack confirms ingestion.
 
 ## Target SFTP contract
 
-SalesJack provides an Azure Blob Storage SFTP endpoint.
+SalesJack provides an Azure Blob Storage SFTP endpoint. The operational contract is defined in [`docs/SFTP_PUBLICATION_PROTOCOL.md`](docs/SFTP_PUBLICATION_PROTOCOL.md).
 
 | Item | Contract |
 |---|---|
 | Transport | SFTP over SSH, TCP 22 |
-| Authentication | Dedicated Ed25519 key pair |
+| Authentication | Dedicated RSA-4096 key pair |
 | Daily inbound directory | `/YYYY-MM-DD` |
 | Status directory | `/YYYY-MM-DD/.status` |
 | Integrity | SHA-256 |
-| Completion signal | Zero-byte `<csv filename>.DONE` |
+| Completion signal | One zero-byte `/YYYY-MM-DD/.status/.DONE` marker per nightly folder |
 | Processing | Asynchronous |
 | Result | `.ack` or `.error` status with loaded counts and error detail |
 | Schedule window | Nightly between 7:00 PM and 5:00 AM local time |
 
 Recommended integrity implementation: one `<csv filename>.HASH` file per CSV containing the lowercase 64-character SHA-256 hexadecimal value.
 
-Recommended publication order:
+Required publication order:
 
-1. Create or verify the dated remote directory.
-2. Upload all package CSVs using a temporary `.part` suffix.
-3. Upload corresponding hash files using a temporary `.part` suffix.
-4. Rename temporary files to their final names.
-5. Create completion markers only after every file in the package is present.
-6. Poll or retrieve the package result from the dated `.status` directory.
-7. Archive locally only after successful publication.
+1. Create or verify the dated remote directory and its `.status` subdirectory.
+2. Generate one lowercase SHA-256 `<csv filename>.HASH` file for every CSV.
+3. Refuse publication if a final filename, temporary filename, or nightly `.DONE` marker already exists.
+4. Upload every CSV and HASH file using a temporary `.part` suffix.
+5. Verify the remote byte count for every temporary upload.
+6. Rename all temporary payload files to their final names.
+7. Confirm that no payload `.part` files remain.
+8. Write one zero-byte `/YYYY-MM-DD/.status/.DONE` marker.
+9. Poll or retrieve the nightly result from the dated `.status` directory.
+10. Archive the CSV and HASH files locally after successful publication.
+
+The folder-level `.DONE` marker is authoritative. Per-file `.csv.DONE` markers are not generated.
 
 Local ZIP archives are operational evidence. ZIP files are not sent to SalesJack.
 
@@ -258,11 +278,13 @@ Local ZIP archives are operational evidence. ZIP files are not sent to SalesJack
 | Invoice October 2024 range | 39,419 headers; 106,421 lines; zero orphan lines |
 | Order July 2025 modified range | 66 headers; 128 lines; 128 price rows; zero orphans |
 | SalesAnalysis3 August 2024 range | 185,493 rows; no missing key components or duplicate groups |
-| SalesAnalysis3 12-month duplicate review | All 1,137 duplicate groups were exact duplicate source rows |
+| SalesAnalysis3 five-year production duplicate review | 1,137 exact duplicate groups, all on January 31, 2026; curated deduplication reconciles to every tested header |
 | OrderHeader line-change detection | Header modification timestamp advanced for tested line changes |
 | OrderHeader custom index | Index seek; 3 logical reads; 0 ms measured execution |
 | SFTP network and host verification | Passed |
-| SFTP public-key authentication | Blocked pending SalesJack Azure local-user key correction |
+| RSA-4096 SFTP authentication | Passed |
+| Controlled SFTP write, list, and delete test | Passed |
+| Initial schema-review delivery | 33 CSV and 33 HASH files passed; SalesJack manually created the authoritative folder marker for ingestion testing |
 
 ## Production deployment requirements
 
@@ -287,21 +309,17 @@ Rollback consists of disabling the SQL Agent jobs, removing the deployed PowerSh
 
 ## Known implementation gaps
 
-- SalesJack must correct or confirm the public key assigned to the Azure SFTP local user.
-- The PowerShell SFTP function still contains placeholder/password-based configuration.
-- Private-key authentication using the protected `.ppk` must replace password authentication.
-- Daily folder creation is not implemented.
-- SHA-256 hash-file generation is not implemented.
-- Package identifiers and final vendor filename format are not implemented.
-- `.DONE` publication is not implemented.
-- `.ack` and `.error` status handling is not implemented.
+- The complete-folder package publisher requires a controlled BTTest SFTP execution and SalesJack confirmation.
+- Package identifiers and final vendor filename format are not implemented in the main scheduled job.
+- SalesJack acknowledgement and error status handling is not implemented.
 - Current timestamps are generated from server-local time. Vendor-facing generated timestamps must be changed to UTC.
 - Production object names and environment configuration are not implemented.
 - Production schedule, reconciliation windows, retention, alerting, and operational ownership require final approval.
-- SalesJack file-size limits and exact status-file schema remain to be confirmed.
+- SalesJack file-size limits and the exact acknowledgement/error status schema remain to be confirmed.
+- Azure host-key rotation must be handled using explicit Microsoft-published East US fingerprints.
 
 ## Operational rule
 
-A file is not delivered because it exists locally. It is delivered only after validation, hashing, complete remote publication, and creation of its `.DONE` marker.
+A file is not delivered because it exists locally. The nightly folder is released only after validation, hashing, complete remote publication, and creation of the single `.status/.DONE` marker.
 
 A package is successful only when SalesJack returns a successful acknowledgement with expected loaded row counts.

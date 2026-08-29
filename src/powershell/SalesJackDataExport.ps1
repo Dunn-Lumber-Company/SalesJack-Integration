@@ -74,6 +74,7 @@ $ErrorActionPreference = 'Stop'
       2026-08-18  Add explicit-range Invoice package support.
       2026-08-18  Add explicit modified-range Order bundle support.
       2026-08-20  Add SalesAnalysis3 range replacement with duplicate preservation.
+      2026-08-25  Add RSA SFTP, SHA-256 hash files, and one folder-level completion marker.
 #>
 
 # -----------------------------------------------------------------------------
@@ -93,14 +94,17 @@ $LockFilePath = Join-Path $LogFolder 'SalesJackDataExport.lock'
 
 $ArchiveRetentionDays = 15
 
-# Populate these values only after SalesJack provides the endpoint details.
+# SalesJack Azure Blob Storage SFTP configuration.
+# The private key is deployed separately and is never stored in this repository.
 $WinScpAssemblyPath = 'C:\Program Files (x86)\WinSCP\WinSCPnet.dll'
-$SftpHostName = 'REPLACE_WITH_SALESJACK_HOST'
+$SftpHostName = 'salesjacksftp01.blob.core.windows.net'
 $SftpPortNumber = 22
-$SftpUserName = 'REPLACE_WITH_SALESJACK_USERNAME'
-$SshHostKeyFingerprint = 'REPLACE_WITH_SALESJACK_HOST_KEY_FINGERPRINT'
-$RemoteDirectory = '/inbound'
-$EncryptedCredentialPath = Join-Path $SshFolder 'securestring.txt'
+$SftpUserName = 'salesjacksftp01.dunnlumber'
+$SshHostKeyFingerprint = 'ecdsa-sha2-nistp256 256 4+nbdL+SufuAtC5yOB5w54AJi0CkR1M6QyltDFhU/tU'
+$SshPrivateKeyPath = Join-Path $SshFolder 'salesjack_rsa4096.ppk'
+$RemoteDirectory = '/' + $CurrentDate.ToString('yyyy-MM-dd')
+$RemoteStatusDirectory = $RemoteDirectory + '/.status'
+$RemoteCompletionMarker = $RemoteStatusDirectory + '/.DONE'
 
 $RunTimestamp = $CurrentDate.ToString('yyyyMMddHHmmss')
 $LogFilePath = Join-Path $LogFolder ("SalesJackDataExport_{0}.log" -f $CurrentDate.ToString('yyyyMMdd'))
@@ -144,18 +148,6 @@ function Assert-Directory
     {
         throw "Required directory does not exist: $Path"
     }
-}
-
-function Get-PlainTextFromSecureString
-{
-    [CmdletBinding()]
-    param
-    (
-        [Parameter(Mandatory = $true)]
-        [Security.SecureString]$SecureString
-    )
-
-    return ([System.Net.NetworkCredential]::new('', $SecureString)).Password
 }
 
 function Invoke-SalesJackSqlExport
@@ -773,6 +765,44 @@ function Test-SalesAnalysis3Range
     )
 }
 
+function New-SalesJackHashFiles
+{
+    [CmdletBinding()]
+    param
+    (
+        [Parameter(Mandatory = $true)]
+        [System.IO.FileInfo[]]$Files
+    )
+
+    $hashFiles = New-Object System.Collections.Generic.List[System.IO.FileInfo]
+    $utf8WithoutBom = [System.Text.UTF8Encoding]::new($false)
+
+    foreach ($file in $Files)
+    {
+        $hashPath = $file.FullName + '.HASH'
+
+        if (Test-Path -LiteralPath $hashPath)
+        {
+            throw "Hash file already exists: $hashPath"
+        }
+
+        $hashValue = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        [System.IO.File]::WriteAllText($hashPath, $hashValue, $utf8WithoutBom)
+
+        $hashFile = Get-Item -LiteralPath $hashPath
+
+        if ($hashFile.Length -ne 64)
+        {
+            throw "Hash file must contain exactly 64 bytes: $hashPath"
+        }
+
+        $hashFiles.Add($hashFile)
+        Write-Log -Level INFO -Message "Created SHA-256 hash for $($file.Name)."
+    }
+
+    return $hashFiles.ToArray()
+}
+
 function Send-SalesJackFiles
 {
     [CmdletBinding()]
@@ -782,33 +812,24 @@ function Send-SalesJackFiles
         [System.IO.FileInfo[]]$Files
     )
 
-    $placeholderValues = @(
-        $SftpHostName,
-        $SftpUserName,
-        $SshHostKeyFingerprint
-    ) | Where-Object { $_ -like 'REPLACE_WITH_*' }
-
-    if ($placeholderValues.Count -gt 0)
-    {
-        throw 'SFTP is enabled, but the SalesJack endpoint configuration is incomplete.'
-    }
-
     if (-not (Test-Path -LiteralPath $WinScpAssemblyPath -PathType Leaf))
     {
         throw "WinSCP .NET assembly was not found: $WinScpAssemblyPath"
     }
 
-    if (-not (Test-Path -LiteralPath $EncryptedCredentialPath -PathType Leaf))
+    if (-not (Test-Path -LiteralPath $SshPrivateKeyPath -PathType Leaf))
     {
-        throw "Encrypted SFTP credential file was not found: $EncryptedCredentialPath"
+        throw "SalesJack SFTP private key was not found: $SshPrivateKeyPath"
     }
 
-    Add-Type -Path $WinScpAssemblyPath
-
-    $securePassword = Get-Content -LiteralPath $EncryptedCredentialPath -Raw | ConvertTo-SecureString
-    $plainTextPassword = Get-PlainTextFromSecureString -SecureString $securePassword
+    if (-not ('WinSCP.Session' -as [type]))
+    {
+        Add-Type -Path $WinScpAssemblyPath
+    }
 
     $session = $null
+    $localCompletionMarker = Join-Path $DataFolder (".DONE_$RunTimestamp.tmp")
+    $remoteCompletionTemporaryPath = $RemoteCompletionMarker + '.part'
 
     try
     {
@@ -817,13 +838,29 @@ function Send-SalesJackFiles
             HostName = $SftpHostName
             PortNumber = $SftpPortNumber
             UserName = $SftpUserName
-            Password = $plainTextPassword
+            SshPrivateKeyPath = $SshPrivateKeyPath
             SshHostKeyFingerprint = $SshHostKeyFingerprint
         }
 
         $session = New-Object WinSCP.Session
         $session.SessionLogPath = Join-Path $LogFolder ("WinSCP_{0}.log" -f $RunTimestamp)
         $session.Open($sessionOptions)
+
+        if (-not $session.FileExists($RemoteDirectory))
+        {
+            [void]$session.CreateDirectory($RemoteDirectory)
+        }
+
+        if (-not $session.FileExists($RemoteStatusDirectory))
+        {
+            [void]$session.CreateDirectory($RemoteStatusDirectory)
+        }
+
+        if ($session.FileExists($RemoteCompletionMarker) -or
+            $session.FileExists($remoteCompletionTemporaryPath))
+        {
+            throw "The remote nightly completion marker already exists: $RemoteCompletionMarker"
+        }
 
         $transferOptions = New-Object WinSCP.TransferOptions
         $transferOptions.TransferMode = [WinSCP.TransferMode]::Binary
@@ -833,7 +870,19 @@ function Send-SalesJackFiles
             $remoteFinalPath = $RemoteDirectory.TrimEnd('/') + '/' + $file.Name
             $remoteTemporaryPath = $remoteFinalPath + '.part'
 
-            Write-Log -Level INFO -Message "Uploading $($file.Name) to the SalesJack inbound folder."
+            if ($session.FileExists($remoteFinalPath) -or
+                $session.FileExists($remoteTemporaryPath))
+            {
+                throw "Remote file already exists: $remoteFinalPath"
+            }
+        }
+
+        foreach ($file in $Files)
+        {
+            $remoteFinalPath = $RemoteDirectory.TrimEnd('/') + '/' + $file.Name
+            $remoteTemporaryPath = $remoteFinalPath + '.part'
+
+            Write-Log -Level INFO -Message "Uploading $($file.Name) to $RemoteDirectory."
 
             $transferResult = $session.PutFiles(
                 $file.FullName,
@@ -843,13 +892,70 @@ function Send-SalesJackFiles
             )
             $transferResult.Check()
 
-            $session.MoveFile($remoteTemporaryPath, $remoteFinalPath)
+            $remoteFile = $session.GetFileInfo($remoteTemporaryPath)
+
+            if ($remoteFile.Length -ne $file.Length)
+            {
+                throw (
+                    "Remote size mismatch for {0}: local={1}; remote={2}." -f
+                    $file.Name,
+                    $file.Length,
+                    $remoteFile.Length
+                )
+            }
+        }
+
+        foreach ($file in $Files)
+        {
+            $remoteFinalPath = $RemoteDirectory.TrimEnd('/') + '/' + $file.Name
+            $remoteTemporaryPath = $remoteFinalPath + '.part'
+
+            [void]$session.MoveFile($remoteTemporaryPath, $remoteFinalPath)
             Write-Log -Level INFO -Message "Published $($file.Name) to SalesJack."
         }
+
+        [System.IO.File]::WriteAllBytes($localCompletionMarker, [byte[]]@())
+
+        $completionTransfer = $session.PutFiles(
+            $localCompletionMarker,
+            [WinSCP.RemotePath]::EscapeFileMask($remoteCompletionTemporaryPath),
+            $false,
+            $transferOptions
+        )
+        $completionTransfer.Check()
+
+        $remoteCompletionFile = $session.GetFileInfo($remoteCompletionTemporaryPath)
+
+        if ($remoteCompletionFile.Length -ne 0)
+        {
+            throw "Remote completion marker is not empty: $remoteCompletionTemporaryPath"
+        }
+
+        [void]$session.MoveFile($remoteCompletionTemporaryPath, $RemoteCompletionMarker)
+
+        $partFiles = @(
+            $session.ListDirectory($RemoteDirectory).Files |
+                Where-Object {
+                    -not $_.IsDirectory -and
+                    $_.Name -like '*.part'
+                }
+        )
+
+        if ($partFiles.Count -gt 0)
+        {
+            throw "Remote publication left $($partFiles.Count) temporary .part file(s)."
+        }
+
+        Write-Log -Level INFO -Message (
+            "Published folder completion marker $RemoteCompletionMarker after $($Files.Count) payload file(s)."
+        )
     }
     finally
     {
-        $plainTextPassword = $null
+        if (Test-Path -LiteralPath $localCompletionMarker)
+        {
+            Remove-Item -LiteralPath $localCompletionMarker -Force
+        }
 
         if ($null -ne $session)
         {
@@ -1094,8 +1200,14 @@ try
 
     if ($EnableSftp.IsPresent)
     {
-        Send-SalesJackFiles -Files $validatedFiles.ToArray()
-        Add-SalesJackArchive -Files $validatedFiles.ToArray()
+        $hashFiles = @(
+            New-SalesJackHashFiles -Files $validatedFiles.ToArray()
+        )
+
+        $deliveryFiles = @($validatedFiles.ToArray()) + @($hashFiles)
+
+        Send-SalesJackFiles -Files $deliveryFiles
+        Add-SalesJackArchive -Files $deliveryFiles
     }
     elseif ($ArchiveAfterValidation.IsPresent)
     {
