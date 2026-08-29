@@ -83,6 +83,26 @@ if ($null -ne $ExpectedCsvCount -and $csvFiles.Count -ne [int]$ExpectedCsvCount)
     throw "Expected $([int]$ExpectedCsvCount) CSV files but found $($csvFiles.Count)."
 }
 
+$packageIDs = New-Object 'System.Collections.Generic.HashSet[string]'
+$generatedTimestamps = New-Object 'System.Collections.Generic.HashSet[string]'
+
+foreach ($csvFile in $csvFiles)
+{
+    if ($csvFile.BaseName -notmatch
+        '^[^_]+_(?:FULL|(?:RANGE|MODIFIED)_\d{8}_\d{8})_(?<GeneratedUtc>\d{8}T\d{6}Z)_(?<PackageID>[a-f0-9]{32})$')
+    {
+        throw "CSV filename does not match the SalesJack package contract: $($csvFile.Name)"
+    }
+
+    [void]$generatedTimestamps.Add($Matches.GeneratedUtc)
+    [void]$packageIDs.Add($Matches.PackageID)
+}
+
+if ($generatedTimestamps.Count -ne 1 -or $packageIDs.Count -ne 1)
+{
+    throw 'Every CSV in the package must share one GeneratedUTC value and one PackageID.'
+}
+
 $unexpectedFiles = @(
     Get-ChildItem -LiteralPath $StagingFolder -File |
         Where-Object {
@@ -270,6 +290,8 @@ try
 
     [pscustomobject]@{
         RemoteDirectory = $RemoteDirectory
+        PackageID = @($packageIDs)[0]
+        GeneratedUTC = @($generatedTimestamps)[0]
         CsvCount = $remoteCsvCount
         HashCount = $remoteHashCount
         DoneCount = 1
