@@ -6,22 +6,28 @@ Only source-backed BisTrack fields are exported. Missing fields are not
 fabricated, populated with constants, or mapped to columns with different
 business meanings.
 
-Verification was performed in BTTest using
-`src/sql/007_Verify_Requested_Columns_BTTest.sql`.
+Verification was performed independently against both `BTTest` and production
+`btprod` using `src/sql/007_Verify_Requested_Columns_BTTest.sql`, with only the
+database selected by the initial `USE` statement changed. Both databases
+returned the same schema results.
 
-| Dataset | Requested field | BTTest result | Export disposition |
-|---|---|---|---|
-| Customer | Group2 | Not present | Unavailable; omit |
-| Customer | Group3 | Not present | Unavailable; omit |
-| Customer | LanguageID | Not present | Unavailable; omit |
-| Customer | CreatedByID | Not present | Unavailable; omit |
-| Customer | FirstPurchaseDate | Not present | Unavailable; omit |
-| Job | JobID | Present as `int NOT NULL` | Already exported |
-| Job | Deleted | Present as `tinyint NOT NULL` | Already exported |
-| Job | JobReference | Present as `varchar(50) NOT NULL` | Already exported |
-| OrderLine | RequiresStock | Not present | Unavailable; omit |
-| Region | Deleted | Not present | Unavailable; omit |
-| Users | LanguageID | Not present | Unavailable; omit |
+| Dataset | Requested field | BTTest result | btprod result | Export disposition |
+|---|---|---|---|---|
+| Customer | Group2 | Not present | Not present | Unavailable; omit |
+| Customer | Group3 | Not present | Not present | Unavailable; omit |
+| Customer | LanguageID | Not present | Not present | Unavailable; omit |
+| Customer | CreatedByID | Not present | Not present | Unavailable; omit |
+| Customer | FirstPurchaseDate | Not present | Not present | Unavailable; omit |
+| Job | JobID | `int NOT NULL` | `int NOT NULL` | Already exported |
+| Job | Deleted | `tinyint NOT NULL` | `tinyint NOT NULL` | Already exported |
+| Job | JobReference | `varchar(50) NOT NULL` | `varchar(50) NOT NULL` | Already exported |
+| OrderLine | RequiresStock | Not present | Not present | Unavailable; omit |
+| Region | Deleted | Not present | Not present | Unavailable; omit |
+| Users | LanguageID | Not present | Not present | Unavailable; omit |
+
+The production Job sample also confirmed populated source values, including
+active and deleted records. No schema discrepancy exists between BTTest and
+btprod for the requested fields.
 
 ## Rejected candidate mappings
 
