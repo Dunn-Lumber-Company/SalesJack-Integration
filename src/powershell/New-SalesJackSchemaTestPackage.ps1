@@ -171,6 +171,90 @@ foreach ($expectedDataset in $expectedDatasets)
     }
 }
 
+$requiredColumns = @{
+    Customer = @(
+        'Group2',
+        'Group3',
+        'LanguageID',
+        'CreatedByID',
+        'FirstPurchaseDate'
+    )
+    Job = @(
+        'JobID',
+        'JobReference',
+        'Deleted'
+    )
+    OrderLine = @('RequiresStock')
+    Region = @('Deleted')
+    Users = @('LanguageID')
+}
+
+$placeholderColumns = @{
+    Customer = @(
+        'Group2',
+        'Group3',
+        'LanguageID',
+        'CreatedByID',
+        'FirstPurchaseDate'
+    )
+    OrderLine = @('RequiresStock')
+    Region = @('Deleted')
+    Users = @('LanguageID')
+}
+
+foreach ($dataset in $requiredColumns.Keys)
+{
+    $datasetFile = @(
+        Get-ChildItem -LiteralPath $stagingFolder -Filter "$dataset_*.csv" -File
+    )
+
+    if ($datasetFile.Count -ne 1)
+    {
+        throw "Expected one $dataset CSV but found $($datasetFile.Count)."
+    }
+
+    $headerLine = Get-Content -LiteralPath $datasetFile[0].FullName -TotalCount 1
+    $headers = @($headerLine -split ',')
+
+    foreach ($requiredColumn in $requiredColumns[$dataset])
+    {
+        if ($requiredColumn -notin $headers)
+        {
+            throw "$dataset is missing required vendor column $requiredColumn."
+        }
+    }
+
+    if ($placeholderColumns.ContainsKey($dataset))
+    {
+        $datasetPlaceholders = @($placeholderColumns[$dataset])
+
+        $nonEmptyPlaceholderRow = Import-Csv -LiteralPath $datasetFile[0].FullName |
+            Where-Object {
+                $row = $_
+                $hasUnexpectedValue = $false
+
+                foreach ($placeholderColumn in $datasetPlaceholders)
+                {
+                    if (-not [string]::IsNullOrEmpty(
+                        [string]$row.$placeholderColumn
+                    ))
+                    {
+                        $hasUnexpectedValue = $true
+                        break
+                    }
+                }
+
+                $hasUnexpectedValue
+            } |
+            Select-Object -First 1
+
+        if ($null -ne $nonEmptyPlaceholderRow)
+        {
+            throw "$dataset contains a populated vendor placeholder value."
+        }
+    }
+}
+
 $stagedFiles = @(
     Get-ChildItem -LiteralPath $stagingFolder -Filter '*.csv' -File |
         Sort-Object Name
