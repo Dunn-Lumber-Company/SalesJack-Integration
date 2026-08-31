@@ -135,7 +135,7 @@ The raw landing layer retains the delivered files unchanged. The curated SalesAn
 
 ### Vendor-requested columns
 
-BTTest verification confirmed that `JobID`, `Deleted`, and `JobReference` exist and are already exported by Job. The requested Customer `Group2`, `Group3`, `LanguageID`, `CreatedByID`, and `FirstPurchaseDate` fields do not exist in Dunn's Customer table. `OrderLine.RequiresStock`, `Region.Deleted`, and `Users.LanguageID` also do not exist. Similarly named columns have different business meanings and are not substituted. See [the vendor column reconciliation](docs/VENDOR_COLUMN_RECONCILIATION.md).
+BTTest and production verification confirmed that `JobID`, `Deleted`, and `JobReference` exist and are already exported by Job. The requested Customer `Group2`, `Group3`, `LanguageID`, `CreatedByID`, and `FirstPurchaseDate` fields do not exist in Dunn's Customer table. `OrderLine.RequiresStock`, `Region.Deleted`, and `Users.LanguageID` also do not exist. SalesJack approved NULL placeholders for unavailable fields. Their headers are included and every row contains an unquoted empty CSV field. Similarly named BisTrack columns have different business meanings and are not substituted. See [the vendor column reconciliation](docs/VENDOR_COLUMN_RECONCILIATION.md).
 
 ## CSV rules
 
