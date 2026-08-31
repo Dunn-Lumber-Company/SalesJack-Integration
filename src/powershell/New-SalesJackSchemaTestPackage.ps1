@@ -205,7 +205,7 @@ $placeholderColumns = @{
 foreach ($dataset in $requiredColumns.Keys)
 {
     $datasetFile = @(
-        Get-ChildItem -LiteralPath $stagingFolder -Filter "$dataset_*.csv" -File
+        Get-ChildItem -LiteralPath $stagingFolder -Filter "$($dataset)_*.csv" -File
     )
 
     if ($datasetFile.Count -ne 1)
