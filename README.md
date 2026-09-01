@@ -49,6 +49,7 @@ The current PowerShell script is hardcoded for BTTest. It must be made environme
 src/
   powershell/
     SalesJackDataExport.ps1
+    New-SalesJackSchemaTestPackage.ps1
     Publish-SalesJackPackage.ps1
   sql/
     001_SalesJackCsvText_BTTest.sql
@@ -61,6 +62,7 @@ src/
 config/
 deploy/
 docs/
+  VENDOR_COLUMN_RECONCILIATION.md
 tests/
 ```
 
@@ -130,6 +132,10 @@ The five-column combination is a validation key, not a guaranteed unique databas
 A production review examined every day from January 1, 2022 through the current 2026 data. It found 1,137 duplicate key groups containing 2,274 rows, all on January 31, 2026. Every affected group contained two rows that were exactly equal across the delivered source fields. Deduplicating those rows matched all 950 invoice headers and all 66 credit-note headers tested; counting both copies doubled sales, cost, and quantity for affected documents.
 
 The raw landing layer retains the delivered files unchanged. The curated SalesAnalysis3 model suppresses only rows that are exactly equal across all delivered columns. A repeated five-column validation key with any differing delivered value is retained and flagged for review. BTTest contains SalesAnalysis3 data only through October 21, 2024, so the January 2026 production defect is not present in the test payloads.
+
+### Vendor-requested columns
+
+BTTest and production verification confirmed that `JobID`, `Deleted`, and `JobReference` exist and are already exported by Job. The requested Customer `Group2`, `Group3`, `LanguageID`, `CreatedByID`, and `FirstPurchaseDate` fields do not exist in Dunn's Customer table. `OrderLine.RequiresStock`, `Region.Deleted`, and `Users.LanguageID` also do not exist. SalesJack approved NULL placeholders for unavailable fields. Their headers are included and every row contains an unquoted empty CSV field. Similarly named BisTrack columns have different business meanings and are not substituted. See [the vendor column reconciliation](docs/VENDOR_COLUMN_RECONCILIATION.md).
 
 ## CSV rules
 
@@ -209,12 +215,20 @@ SalesAnalysis3 range:
     -ArchiveAfterValidation
 ```
 
-Do not use `-EnableSftp` to publish one component of a larger nightly or backfill package. Generate and validate every CSV locally, copy the complete set into an isolated staging folder, and publish the package once:
+Generate the seven-file vendor schema-test package locally:
+
+```powershell
+& 'C:\Scripts\SalesJack\New-SalesJackSchemaTestPackage.ps1'
+```
+
+The generator exports Customer, Job, Region, Users, and the complete Order package. It uses the proven July 2025 OrderHeader modification range, assigns one UTC generation timestamp and PackageID, and stages seven CSV files without uploading them.
+
+Do not use `-EnableSftp` to publish one component of a larger nightly or backfill package. Publish the completed staging folder once:
 
 ```powershell
 & 'C:\Scripts\SalesJack\Publish-SalesJackPackage.ps1' \
     -StagingFolder 'C:\Scripts\SalesJack\Data\SchemaReview_YYYYMMDDTHHMMSSZ' \
-    -ExpectedCsvCount 5 \
+    -ExpectedCsvCount 7 \
     -RemoteDate ([datetime]'2026-08-28')
 ```
 
@@ -309,7 +323,7 @@ Rollback consists of disabling the SQL Agent jobs, removing the deployed PowerSh
 
 ## Known implementation gaps
 
-- The complete-folder package publisher requires a controlled BTTest SFTP execution and SalesJack confirmation.
+- The seven-file vendor schema package and complete-folder publisher require a controlled BTTest execution and SalesJack confirmation.
 - Package identifiers and final vendor filename format are not implemented in the main scheduled job.
 - SalesJack acknowledgement and error status handling is not implemented.
 - Current timestamps are generated from server-local time. Vendor-facing generated timestamps must be changed to UTC.

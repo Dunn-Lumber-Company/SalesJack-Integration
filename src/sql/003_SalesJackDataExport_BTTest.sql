@@ -372,7 +372,7 @@ BEGIN
                 @PrimaryKeyColumns = 'ProductType';
         END;
 
-        /* Region. Region has no Deleted column in Dunn's schema. */
+        /* Region. Deleted is unavailable and is emitted as a NULL placeholder. */
         IF @ExportData IN ('ALL', 'PHASE1', 'Region')
         BEGIN
             TRUNCATE TABLE ##SalesJackExportLines;
@@ -383,14 +383,15 @@ BEGIN
                 CONCAT
                 (
                     CONVERT(nvarchar(30), r.RegionID), N',',
-                    dbo.SalesJackCsvText_Test(r.Name)
+                    dbo.SalesJackCsvText_Test(r.Name), N',',
+                    N''
                 )
             FROM dbo.Region AS r;
 
             EXEC dbo.SalesJackWriteCsv_Test
                 @DatasetName = N'Region',
                 @RunTimestamp = @RunTimestamp,
-                @HeaderLine = 'RegionID,Name',
+                @HeaderLine = 'RegionID,Name,Deleted',
                 @ExportMode = 'FULL_REPLACE',
                 @PrimaryKeyColumns = 'RegionID';
         END;
@@ -584,7 +585,7 @@ BEGIN
                 @PrimaryKeyColumns = 'ProductGroupID';
         END;
 
-        /* Customer. Nine unavailable contract fields were removed. */
+        /* Customer. Five unavailable vendor fields are emitted as NULL placeholders. */
         IF @ExportData IN ('ALL', 'PHASE2', 'Customer')
         BEGIN
             TRUNCATE TABLE ##SalesJackExportLines;
@@ -622,14 +623,19 @@ BEGIN
                     COALESCE(CONVERT(nvarchar(33), c.DateTimeCreated, 126), N''), N',',
                     COALESCE(CONVERT(nvarchar(33), c.DateTimeLastModified, 126), N''), N',',
                     dbo.SalesJackCsvText_Test(CONVERT(nvarchar(max), c.Notes)), N',',
-                    CONVERT(nvarchar(5), c.Deleted)
+                    CONVERT(nvarchar(5), c.Deleted), N',',
+                    N'', N',',
+                    N'', N',',
+                    N'', N',',
+                    N'', N',',
+                    N''
                 )
             FROM dbo.Customer AS c;
 
             EXEC dbo.SalesJackWriteCsv_Test
                 @DatasetName = N'Customer',
                 @RunTimestamp = @RunTimestamp,
-                @HeaderLine = 'CustomerID,CustomerCode,Name,FullName,ShortName,CustomerTypeID,CustomerStatus,CompanyTypeID,HomeBranchID,SalesRepID,SellPriceProfileID,GroupAccountParentID,ContactName,ContactNumber,EmailAddress,Telephone1,Telephone2,WebAddress,Address1,Address2,Address3,City,County,PostCode,Country,DateTimeCreated,DateTimeLastModified,Notes,Deleted',
+                @HeaderLine = 'CustomerID,CustomerCode,Name,FullName,ShortName,CustomerTypeID,CustomerStatus,CompanyTypeID,HomeBranchID,SalesRepID,SellPriceProfileID,GroupAccountParentID,ContactName,ContactNumber,EmailAddress,Telephone1,Telephone2,WebAddress,Address1,Address2,Address3,City,County,PostCode,Country,DateTimeCreated,DateTimeLastModified,Notes,Deleted,Group2,Group3,LanguageID,CreatedByID,FirstPurchaseDate',
                 @ExportMode = 'FULL_REPLACE',
                 @PrimaryKeyColumns = 'CustomerID';
         END;
@@ -706,7 +712,8 @@ BEGIN
         END;
 
         /* Users. Authentication, authorization, image, signature, and notes
-           fields are intentionally excluded. LanguageID is unavailable. */
+           fields are intentionally excluded. LanguageID is emitted as a
+           NULL placeholder because it is unavailable in Dunn's schema. */
         IF @ExportData IN ('ALL', 'PHASE2', 'Users')
         BEGIN
             TRUNCATE TABLE ##SalesJackExportLines;
@@ -726,14 +733,15 @@ BEGIN
                     COALESCE(CONVERT(nvarchar(30), u.UserType), N''), N',',
                     COALESCE(CONVERT(nvarchar(30), u.DepartmentID), N''), N',',
                     dbo.SalesJackCsvText_Test(u.EmailAddress), N',',
-                    CONVERT(nvarchar(5), u.Deleted)
+                    CONVERT(nvarchar(5), u.Deleted), N',',
+                    N''
                 )
             FROM dbo.Users AS u;
 
             EXEC dbo.SalesJackWriteCsv_Test
                 @DatasetName = N'Users',
                 @RunTimestamp = @RunTimestamp,
-                @HeaderLine = 'UserID,UserName,Name,FirstName,LastName,Title,JobTitle,UserType,DepartmentID,EmailAddress,Deleted',
+                @HeaderLine = 'UserID,UserName,Name,FirstName,LastName,Title,JobTitle,UserType,DepartmentID,EmailAddress,Deleted,LanguageID',
                 @ExportMode = 'FULL_REPLACE',
                 @PrimaryKeyColumns = 'UserID';
         END;
@@ -895,8 +903,8 @@ BEGIN
 
            The range selects headers. Every child row for those OrderIDs is
            exported so SalesJack can replace each complete order bundle.
-           OrderLine.RequiresStock is excluded because it is not a source
-           column in Dunn's BisTrack schema.
+           OrderLine.RequiresStock is emitted as a NULL placeholder because
+           it is unavailable in Dunn's BisTrack schema.
            ------------------------------------------------------------ */
         IF @ExportData = 'OrderPackage'
         BEGIN
@@ -998,7 +1006,8 @@ BEGIN
                     COALESCE(CONVERT(nvarchar(33), ol.DateExpected, 126), N''), N',',
                     dbo.SalesJackCsvText_Test(ol.CustomerRef), N',',
                     dbo.SalesJackCsvText_Test(CONVERT(nvarchar(max), ol.Notes)), N',',
-                    dbo.SalesJackCsvText_Test(CONVERT(nvarchar(max), ol.InternalNotes))
+                    dbo.SalesJackCsvText_Test(CONVERT(nvarchar(max), ol.InternalNotes)), N',',
+                    N''
                 )
             FROM dbo.OrderLine AS ol
             INNER JOIN #SelectedOrders AS selected
@@ -1007,7 +1016,7 @@ BEGIN
             EXEC dbo.SalesJackWriteCsv_Test
                 @DatasetName = N'OrderLine',
                 @RunTimestamp = @RunTimestamp,
-                @HeaderLine = 'OrderLineID,OrderID,ProductID,BranchID,SaleType,InvoiceID,PurchaseOrderID,Quantity,QuantityConfirmed,QuantityDelivered,QuantityBackOrdered,PurchaseOrderQuantity,UnitSellPrice,SellingPrice,TotalSellPrice,UnitCostPrice,TotalCostPrice,TotalMargin,PricingType,SellingPriceBand,SellingPriceRuleID,SpecialOrder,DateExpected,CustomerRef,Notes,InternalNotes',
+                @HeaderLine = 'OrderLineID,OrderID,ProductID,BranchID,SaleType,InvoiceID,PurchaseOrderID,Quantity,QuantityConfirmed,QuantityDelivered,QuantityBackOrdered,PurchaseOrderQuantity,UnitSellPrice,SellingPrice,TotalSellPrice,UnitCostPrice,TotalCostPrice,TotalMargin,PricingType,SellingPriceBand,SellingPriceRuleID,SpecialOrder,DateExpected,CustomerRef,Notes,InternalNotes,RequiresStock',
                 @ExportMode = 'BUNDLE_REPLACE',
                 @PrimaryKeyColumns = 'OrderLineID',
                 @FileQualifier = @RangeQualifier;
