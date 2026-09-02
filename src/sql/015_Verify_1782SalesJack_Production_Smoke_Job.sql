@@ -44,6 +44,7 @@ IF
     WHERE jobInfo.name = @JobName
       AND stepInfo.step_id = 1
       AND stepInfo.subsystem = N'CmdExec'
+      AND stepInfo.proxy_id = 0
       AND stepInfo.command = @ExpectedCommand
       AND stepInfo.retry_attempts = 0
 ) <> 1
@@ -61,6 +62,27 @@ IF EXISTS
 )
 BEGIN
     THROW 51032, 'The production smoke-test job must not have a schedule.', 1;
+END;
+
+IF
+(
+    SELECT COUNT_BIG(*)
+    FROM msdb.dbo.sysjobservers AS jobServer
+    INNER JOIN msdb.dbo.sysjobs AS jobInfo
+        ON jobInfo.job_id = jobServer.job_id
+    WHERE jobInfo.name = @JobName
+      AND jobServer.server_id = 0
+) <> 1
+OR
+(
+    SELECT COUNT_BIG(*)
+    FROM msdb.dbo.sysjobservers AS jobServer
+    INNER JOIN msdb.dbo.sysjobs AS jobInfo
+        ON jobInfo.job_id = jobServer.job_id
+    WHERE jobInfo.name = @JobName
+) <> 1
+BEGIN
+    THROW 51034, 'The production smoke-test job must target exactly the local SQL Server.', 1;
 END;
 
 IF
@@ -84,12 +106,16 @@ SELECT
     stepInfo.step_id AS StepID,
     stepInfo.step_name AS StepName,
     stepInfo.subsystem AS Subsystem,
+    stepInfo.proxy_id AS ProxyID,
     stepInfo.command AS Command,
     stepInfo.retry_attempts AS RetryAttempts,
+    jobServer.server_id AS TargetServerID,
     COUNT(jobSchedule.schedule_id) AS ScheduleCount
 FROM msdb.dbo.sysjobs AS jobInfo
 INNER JOIN msdb.dbo.sysjobsteps AS stepInfo
     ON stepInfo.job_id = jobInfo.job_id
+INNER JOIN msdb.dbo.sysjobservers AS jobServer
+    ON jobServer.job_id = jobInfo.job_id
 LEFT JOIN msdb.dbo.sysjobschedules AS jobSchedule
     ON jobSchedule.job_id = jobInfo.job_id
 WHERE jobInfo.name = @JobName
@@ -100,8 +126,10 @@ GROUP BY
     stepInfo.step_id,
     stepInfo.step_name,
     stepInfo.subsystem,
+    stepInfo.proxy_id,
     stepInfo.command,
-    stepInfo.retry_attempts;
+    stepInfo.retry_attempts,
+    jobServer.server_id;
 
 PRINT '1782 SALESJACK PRODUCTION SMOKE-TEST JOB VERIFICATION: PASSED';
 GO
