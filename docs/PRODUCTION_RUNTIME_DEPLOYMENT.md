@@ -20,7 +20,7 @@ completion marker, or SFTP payload.
 
 The runner:
 
-- refuses to execute unless `COMPUTERNAME` is `AZ-SQLW22-01`
+- refuses to execute unless `[Environment]::MachineName` is `AZ-SQLW22-01`
 - uses the fixed production SQL Server FQDN
 - uses only `btprod`
 - calls only `dbo.1782SalesJackDataExport`
