@@ -5,6 +5,12 @@ SET NOCOUNT ON;
 SET XACT_ABORT ON;
 GO
 
+IF UPPER(CONVERT(sysname, SERVERPROPERTY('MachineName'))) <> N'AZ-SQLW22-01'
+BEGIN
+    THROW 51090, 'This script may run only on AZ-SQLW22-01.', 1;
+END;
+GO
+
 /*
     File:        011_Verify_1782SalesJack_Production.sql
     Purpose:     Read-only verification of the production SalesJack SQL modules.
