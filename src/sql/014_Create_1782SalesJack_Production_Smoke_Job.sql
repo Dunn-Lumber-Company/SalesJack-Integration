@@ -57,7 +57,6 @@ EXEC @ReturnCode = msdb.dbo.sp_add_jobstep
     @step_name = N'Create and validate local Job CSV',
     @step_id = 1,
     @subsystem = N'CmdExec',
-    @proxy_id = 0,
     @command = N'"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "C:\Scripts\SalesJack\SalesJackDataExport-Production.ps1" -ExportData Job',
     @cmdexec_success_code = 0,
     @on_success_action = 1,
