@@ -1,40 +1,8 @@
 [CmdletBinding()]
 param
 (
-    [ValidateSet(
-        'ALL',
-        'PHASE1',
-        'PHASE2',
-        'PHASE3',
-        'PHASE4',
-        'Branch',
-        'Customer',
-        'CustomerAddress',
-        'CustomerContact',
-        'CustomerType',
-        'Department',
-        'InvoicePackage',
-        'Job',
-        'OrderPackage',
-        'OrderStatus',
-        'Per',
-        'Product',
-        'ProductGroup',
-        'ProductType',
-        'PurchaseOrderHeader',
-        'Region',
-        'SalesAnalysis3',
-        'SalesRep',
-        'SaleType',
-        'SellPriceProfile',
-        'SellPriceRule',
-        'Supplier',
-        'SupplierType',
-        'Users'
-    )]
-    [string]$ExportData = 'CustomerType',
-
-    [datetime]$CurrentDate = (Get-Date),
+    [ValidateSet('Job')]
+    [string]$ExportData = 'Job',
 
     [Nullable[datetime]]$RangeStart,
 
@@ -47,6 +15,7 @@ param
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+$CurrentDate = Get-Date
 
 <#
     Script:  SalesJackDataExport-Production.ps1
@@ -56,13 +25,13 @@ $ErrorActionPreference = 'Stop'
     Current release:
       - Production local-validation gate
       - Runs only on AZ-SQLW22-01
-      - SFTP publication is blocked
+      - SFTP publication and archiving are blocked
       - Phase 1 through Phase 4 FULL_REPLACE datasets
       - Phase 5 InvoiceHeader/InvoiceLine RANGE_REPLACE package
       - Phase 6 OrderHeader/OrderLine/OrderLinePriceInfo BUNDLE_REPLACE package
       - Phase 7 SalesAnalysis3 RANGE_REPLACE dataset
       - Streaming local validation enabled
-      - SFTP blocked until the controlled production publication gate is approved
+      - SFTP and archiving blocked until the next production release gate is approved
 
     Change history:
       2026-08-03  Initial SalesJack vertical-slice implementation.
@@ -86,13 +55,15 @@ $ErrorActionPreference = 'Stop'
 
 $ExpectedComputerName = 'AZ-SQLW22-01'
 
+$ActualComputerName = [Environment]::MachineName
+
 if (-not [string]::Equals(
-    $env:COMPUTERNAME,
+    $ActualComputerName,
     $ExpectedComputerName,
     [System.StringComparison]::OrdinalIgnoreCase
 ))
 {
-    throw "This production runner may execute only on $ExpectedComputerName. Current computer: $env:COMPUTERNAME"
+    throw "This production runner may execute only on $ExpectedComputerName. Current computer: $ActualComputerName"
 }
 
 $SqlServerInstance = 'AZ-SQLW22-01.dlc.dunnlumber.com'
@@ -1027,7 +998,7 @@ function Add-SalesJackArchive
 
     Write-Log -Level INFO -Message "Archived $($Files.Count) file(s) to $($archiveFile.Name)."
 
-    $retentionCutoff = $CurrentDate.AddDays(-$ArchiveRetentionDays)
+    $retentionCutoff = (Get-Date).AddDays(-$ArchiveRetentionDays)
     $expiredArchives = @(
         Get-ChildItem -LiteralPath $ArchiveFolder -Filter 'SalesJack_Production_*.zip' -File |
             Where-Object LastWriteTime -lt $retentionCutoff
@@ -1046,9 +1017,19 @@ function Add-SalesJackArchive
 
 try
 {
+    if ($ExportData -ne 'Job')
+    {
+        throw 'This production release permits only the Job smoke-test export.'
+    }
+
     if ($EnableSftp.IsPresent)
     {
         throw 'Production SFTP publication is blocked. Complete the local production validation and controlled publication release before enabling this switch.'
+    }
+
+    if ($ArchiveAfterValidation.IsPresent)
+    {
+        throw 'Production archiving is blocked during the local Job smoke-test release.'
     }
 
     Assert-Directory -Path $RootFolder
