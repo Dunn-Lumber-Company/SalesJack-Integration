@@ -24,8 +24,10 @@ Verification must report:
 - job enabled value `0`
 - owner `sa`
 - one CmdExec step
+- proxy ID `0`, which uses the SQL Agent service identity
 - command ending in `-ExportData Job`
 - retry attempts `0`
+- target server ID `0`, representing the local SQL Server
 - schedule count `0`
 
 ## Execution
@@ -42,6 +44,7 @@ The SQL Agent execution identity is `DLC\awsql2201agent`.
 ## Rollback
 
 Run `016_Drop_1782SalesJack_Production_Smoke_Job.sql` to remove only the
-temporary smoke-test job.
+temporary smoke-test job. The rollback removes job-to-schedule associations but
+does not delete schedule objects.
 
 This job does not authorize a schedule, a full export, or SFTP publication.
