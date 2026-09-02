@@ -29,7 +29,7 @@ IF EXISTS
 BEGIN
     EXEC msdb.dbo.sp_delete_job
         @job_name = @JobName,
-        @delete_unused_schedule = 1;
+        @delete_unused_schedule = 0;
 
     PRINT 'Removed the 1782 SalesJack production smoke-test job.';
 END
