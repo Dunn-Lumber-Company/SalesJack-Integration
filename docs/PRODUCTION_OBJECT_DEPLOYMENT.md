@@ -90,8 +90,9 @@ runtime permissions documented in the main README.
 
 ## Module deployment
 
-Each production SQL file contains a server and database guard that activates
-`SET NOEXEC ON` when the target is not `AZ-SQLW22-01 / btprod`. This prevents
+Each production SQL file checks the full SQL Server instance identity through
+`SERVERPROPERTY('ServerName')` and validates the active database. The guard
+activates `SET NOEXEC ON` when the target is not `AZ-SQLW22-01 / btprod`. This prevents
 later `GO` batches from executing. Each file restores `SET NOEXEC OFF` at
 the end.
 
