@@ -8,6 +8,12 @@ GO
 SET QUOTED_IDENTIFIER ON
 GO
 
+IF UPPER(CONVERT(sysname, SERVERPROPERTY('MachineName'))) <> N'AZ-SQLW22-01'
+BEGIN
+    THROW 51090, 'This script may run only on AZ-SQLW22-01.', 1;
+END;
+GO
+
 
 /*
     File:        010_Create_1782SalesJackDataExport_Production.sql
@@ -43,7 +49,7 @@ GO
       Complete SalesAnalysis3 rows for an explicit DocumentDate range.
       Exact duplicate rows are preserved.
 
-    This procedure replaces the CustomerType-only production procedure.
+    This is the production counterpart of the fully validated BTTest procedure.
 */
 
 CREATE OR ALTER PROCEDURE [dbo].[1782SalesJackDataExport]
@@ -65,7 +71,7 @@ BEGIN
     IF OBJECT_ID(N'dbo.[1782SalesJackCsvText]', N'FN') IS NULL
        OR OBJECT_ID(N'dbo.[1782SalesJackWriteCsv]', N'P') IS NULL
     BEGIN
-        RAISERROR('SalesJack CSV helpers are missing. Run scripts 001 and 002 first.', 16, 1);
+        RAISERROR('SalesJack CSV helpers are missing. Run production scripts 008 and 009 first.', 16, 1);
         RETURN;
     END;
 
