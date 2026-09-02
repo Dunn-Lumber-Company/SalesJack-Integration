@@ -9,7 +9,7 @@ GO
     SET NOEXEC remains active across GO batches. If either environment check
     fails, every later batch in this file is compiled but not executed.
 */
-IF UPPER(CONVERT(sysname, SERVERPROPERTY('MachineName'))) <> N'AZ-SQLW22-01'
+IF UPPER(CONVERT(sysname, SERVERPROPERTY('ServerName'))) <> N'AZ-SQLW22-01'
    OR DB_NAME() <> N'btprod'
 BEGIN
     RAISERROR('This script may run only on AZ-SQLW22-01 / btprod.', 16, 1);
