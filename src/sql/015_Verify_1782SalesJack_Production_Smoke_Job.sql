@@ -46,6 +46,10 @@ IF
       AND stepInfo.subsystem = N'CmdExec'
       AND stepInfo.proxy_id = 0
       AND stepInfo.command = @ExpectedCommand
+      AND stepInfo.on_success_action = 1
+      AND stepInfo.on_success_step_id = 0
+      AND stepInfo.on_fail_action = 2
+      AND stepInfo.on_fail_step_id = 0
       AND stepInfo.retry_attempts = 0
 ) <> 1
 BEGIN
@@ -108,6 +112,10 @@ SELECT
     stepInfo.subsystem AS Subsystem,
     stepInfo.proxy_id AS ProxyID,
     stepInfo.command AS Command,
+    stepInfo.on_success_action AS OnSuccessAction,
+    stepInfo.on_success_step_id AS OnSuccessStepID,
+    stepInfo.on_fail_action AS OnFailAction,
+    stepInfo.on_fail_step_id AS OnFailStepID,
     stepInfo.retry_attempts AS RetryAttempts,
     jobServer.server_id AS TargetServerID,
     COUNT(jobSchedule.schedule_id) AS ScheduleCount
@@ -128,6 +136,10 @@ GROUP BY
     stepInfo.subsystem,
     stepInfo.proxy_id,
     stepInfo.command,
+    stepInfo.on_success_action,
+    stepInfo.on_success_step_id,
+    stepInfo.on_fail_action,
+    stepInfo.on_fail_step_id,
     stepInfo.retry_attempts,
     jobServer.server_id;
 
