@@ -52,8 +52,23 @@ FROM sys.objects AS objectInfo
 INNER JOIN sys.schemas AS schemaInfo
     ON schemaInfo.schema_id = objectInfo.schema_id
 WHERE objectInfo.name LIKE N'1782SalesJack%'
-   OR objectInfo.name = N'1782IX_OrderHeader_DateTimeLastModified'
 ORDER BY objectInfo.name;
+
+SELECT
+    schemaInfo.name AS SchemaName,
+    tableInfo.name AS TableName,
+    indexInfo.name AS IndexName,
+    indexInfo.type_desc AS IndexType,
+    indexInfo.is_disabled AS IsDisabled,
+    indexInfo.create_date AS CreateDate,
+    indexInfo.modify_date AS ModifyDate
+FROM sys.indexes AS indexInfo
+INNER JOIN sys.tables AS tableInfo
+    ON tableInfo.object_id = indexInfo.object_id
+INNER JOIN sys.schemas AS schemaInfo
+    ON schemaInfo.schema_id = tableInfo.schema_id
+WHERE tableInfo.object_id = OBJECT_ID(N'dbo.OrderHeader')
+  AND indexInfo.name = N'1782IX_OrderHeader_DateTimeLastModified';
 ```
 
 Stop if an existing object was not created through this repository. Preserve
@@ -76,6 +91,14 @@ The Database Engine account requires Modify access to
 runtime permissions documented in the main README.
 
 ## Module deployment
+
+Each production SQL file contains a server and database guard that activates
+`SET NOEXEC ON` when the target is not `AZ-SQLW22-01 / btprod`. This prevents
+later `GO` batches from executing. Each file restores `SET NOEXEC OFF` at
+the end.
+
+Open and execute each complete file in one SSMS query window. Do not select and
+run individual batches because that can bypass the guard.
 
 Run these scripts in order:
 
