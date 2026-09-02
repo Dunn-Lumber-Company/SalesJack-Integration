@@ -40,7 +40,7 @@ IF EXISTS
     INNER JOIN sys.sql_modules AS module
         ON module.object_id = OBJECT_ID(expected.ObjectName)
     WHERE module.definition LIKE N'%BTTest%'
-       OR module.definition LIKE N'%_Test%'
+       OR module.definition LIKE N'%[_]Test%'
 )
 BEGIN
     THROW 51001, 'A production SalesJack module contains a test-environment reference.', 1;
