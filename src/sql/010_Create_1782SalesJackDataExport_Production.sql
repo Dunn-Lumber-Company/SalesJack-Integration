@@ -55,7 +55,7 @@ GO
       Complete SalesAnalysis3 rows for an explicit DocumentDate range.
       Exact duplicate rows are preserved.
 
-    This is the production counterpart of the fully validated BTTest procedure.
+    This is the production counterpart of the validated nonproduction procedure.
 */
 
 CREATE OR ALTER PROCEDURE [dbo].[1782SalesJackDataExport]
