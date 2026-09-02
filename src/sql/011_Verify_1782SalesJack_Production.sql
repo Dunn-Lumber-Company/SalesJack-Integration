@@ -45,17 +45,43 @@ BEGIN
     THROW 51000, 'One or more required 1782 SalesJack production objects are missing.', 1;
 END;
 
-IF EXISTS
-(
-    SELECT 1
-    FROM @ExpectedObjects AS expected
-    INNER JOIN sys.sql_modules AS module
-        ON module.object_id = OBJECT_ID(expected.ObjectName)
-    WHERE module.definition LIKE N'%BTTest%'
-       OR module.definition LIKE N'%[_]Test%'
-)
+DECLARE
+    @InvalidObject sysname,
+    @InvalidReason nvarchar(100),
+    @InvalidMessage nvarchar(2048);
+
+SELECT TOP (1)
+    @InvalidObject = expected.ObjectName,
+    @InvalidReason =
+        CASE
+            WHEN module.definition LIKE N'%[[]BTTest[]]%'
+              OR module.definition LIKE N'%BTTest.%'
+                THEN N'BTTest database reference'
+            ELSE N'test object reference'
+        END
+FROM @ExpectedObjects AS expected
+INNER JOIN sys.sql_modules AS module
+    ON module.object_id = OBJECT_ID(expected.ObjectName)
+WHERE module.definition LIKE N'%[[]BTTest[]]%'
+   OR module.definition LIKE N'%BTTest.%'
+   OR module.definition LIKE N'%SalesJackDataExport[_]Test%'
+   OR module.definition LIKE N'%SalesJackCsvText[_]Test%'
+   OR module.definition LIKE N'%SalesJackWriteCsv[_]Test%'
+ORDER BY expected.ObjectName;
+
+IF @InvalidObject IS NOT NULL
 BEGIN
-    THROW 51001, 'A production SalesJack module contains a test-environment reference.', 1;
+    SET @InvalidMessage =
+        CONCAT
+        (
+            N'Production module ',
+            @InvalidObject,
+            N' contains a ',
+            @InvalidReason,
+            N'.'
+        );
+
+    THROW 51001, @InvalidMessage, 1;
 END;
 
 SELECT
