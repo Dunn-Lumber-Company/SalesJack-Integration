@@ -3,8 +3,6 @@ param
 (
     [string]$ExportScriptPath = 'C:\Scripts\SalesJack\SalesJackDataExport.ps1',
 
-    [string]$DataFolder = 'C:\Scripts\SalesJack\Data',
-
     [datetime]$OrderRangeStart = [datetime]'2025-07-01',
 
     [datetime]$OrderRangeEndExclusive = [datetime]'2025-08-01'
@@ -12,6 +10,10 @@ param
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+# SalesJackDataExport.ps1 writes to this fixed runtime location.
+# This generator must scan and stage from the same folder.
+$DataFolder = 'C:\Scripts\SalesJack\Data'
 
 <#
     Generates an isolated seven-file schema-validation package:
