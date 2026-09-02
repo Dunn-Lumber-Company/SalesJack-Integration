@@ -2,8 +2,9 @@
 
 ## Scope
 
-This release adds the production-only SalesJack export runner. It validates and
-archives local CSV output. Production SFTP publication remains blocked.
+This release adds the production-only SalesJack Job smoke-test runner. It
+creates and validates one local CSV. Production archiving and SFTP publication
+remain blocked.
 
 Target:
 
@@ -23,8 +24,12 @@ The runner:
 - uses the fixed production SQL Server FQDN
 - uses only `btprod`
 - calls only `dbo.1782SalesJackDataExport`
+- accepts only `-ExportData Job`
+- derives the computer identity from `[Environment]::MachineName`
 - blocks `-EnableSftp` before SQL execution
-- uses a production-specific lock, log name, and archive name
+- blocks `-ArchiveAfterValidation` before SQL execution
+- derives execution time internally and does not accept a date override
+- uses a production-specific lock and log name
 - retains the existing CSV, row-count, key, and package relationship validation
 
 ## Deployment
@@ -114,7 +119,7 @@ Retain the Job CSV and production log until the result is recorded in GitHub.
 
 Stop if:
 
-- the runner reports any server other than `AZ-SQLW22-01`
+- the runner reports any computer or SQL server other than `AZ-SQLW22-01`
 - the runner reports any database other than `btprod`
 - the procedure name is not `dbo.1782SalesJackDataExport`
 - SQL and CSV row counts differ
