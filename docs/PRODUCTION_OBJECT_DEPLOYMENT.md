@@ -59,9 +59,7 @@ SELECT
     tableInfo.name AS TableName,
     indexInfo.name AS IndexName,
     indexInfo.type_desc AS IndexType,
-    indexInfo.is_disabled AS IsDisabled,
-    indexInfo.create_date AS CreateDate,
-    indexInfo.modify_date AS ModifyDate
+    indexInfo.is_disabled AS IsDisabled
 FROM sys.indexes AS indexInfo
 INNER JOIN sys.tables AS tableInfo
     ON tableInfo.object_id = indexInfo.object_id
