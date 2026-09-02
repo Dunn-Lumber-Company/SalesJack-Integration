@@ -44,7 +44,7 @@ IF
     WHERE jobInfo.name = @JobName
       AND stepInfo.step_id = 1
       AND stepInfo.subsystem = N'CmdExec'
-      AND stepInfo.proxy_id = 0
+      AND stepInfo.proxy_id IS NULL
       AND stepInfo.command = @ExpectedCommand
       AND stepInfo.on_success_action = 1
       AND stepInfo.on_success_step_id = 0
@@ -110,7 +110,7 @@ SELECT
     stepInfo.step_id AS StepID,
     stepInfo.step_name AS StepName,
     stepInfo.subsystem AS Subsystem,
-    stepInfo.proxy_id AS ProxyID,
+    ISNULL(stepInfo.proxy_id, 0) AS ProxyID,
     stepInfo.command AS Command,
     stepInfo.on_success_action AS OnSuccessAction,
     stepInfo.on_success_step_id AS OnSuccessStepID,
