@@ -162,6 +162,7 @@ BTTest and production verification confirmed that `JobID`, `Deleted`, and `JobRe
 ```text
 C:\Scripts\SalesJack\
   SalesJackDataExport.ps1
+  SalesJackDataExport-Production.ps1
   Data\
     Archive\
   Logs\
@@ -170,8 +171,15 @@ C:\Scripts\SalesJack\
 
 Service accounts:
 
+BTTest:
+
 - SQL Server Agent: `DLC\awsqlw2202agent`
 - SQL Database Engine: `DLC\awsqlw2202dbengine`
+
+Production:
+
+- SQL Server Agent: `DLC\awsql2201agent`
+- SQL Database Engine: `DLC\awsql2201dbengine`
 
 The SQL Agent account requires:
 
@@ -181,6 +189,13 @@ The SQL Agent account requires:
 - No access to private keys is granted through the repository.
 
 The Database Engine account requires Modify on `Data` because SQL Server creates the CSV files.
+
+## Production runtime gate
+
+The production-only runner is `src/powershell/SalesJackDataExport-Production.ps1`.
+It runs only on `AZ-SQLW22-01`, targets `btprod`, calls
+`dbo.1782SalesJackDataExport`, and blocks SFTP publication. Deploy and validate
+it using [the production runtime runbook](docs/PRODUCTION_RUNTIME_DEPLOYMENT.md).
 
 ## PowerShell execution
 
@@ -334,7 +349,7 @@ Rollback consists of disabling the SQL Agent jobs, removing the deployed PowerSh
 - Package identifiers and final vendor filename format are not implemented in the main scheduled job.
 - SalesJack acknowledgement and error status handling is not implemented.
 - Current timestamps are generated from server-local time. Vendor-facing generated timestamps must be changed to UTC.
-- Production SQL object names are implemented but not deployed. PowerShell environment configuration remains outstanding.
+- Production SQL objects were deployed and verified on September 2, 2026. The production PowerShell runner remains gated to local validation until its interactive and SQL Agent smoke tests pass.
 - Production schedule, reconciliation windows, retention, alerting, and operational ownership require final approval.
 - SalesJack file-size limits and the exact acknowledgement/error status schema remain to be confirmed.
 - Azure host-key rotation must be handled using explicit Microsoft-published East US fingerprints.
