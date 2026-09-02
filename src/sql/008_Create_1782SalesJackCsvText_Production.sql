@@ -8,6 +8,12 @@ GO
 SET QUOTED_IDENTIFIER ON
 GO
 
+IF UPPER(CONVERT(sysname, SERVERPROPERTY('MachineName'))) <> N'AZ-SQLW22-01'
+BEGIN
+    THROW 51090, 'This script may run only on AZ-SQLW22-01.', 1;
+END;
+GO
+
 
 /*
     File:        008_Create_1782SalesJackCsvText_Production.sql
