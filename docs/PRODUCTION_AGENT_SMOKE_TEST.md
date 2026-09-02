@@ -27,6 +27,7 @@ Verification must report:
 - proxy ID `0`, which uses the SQL Agent service identity
 - command ending in `-ExportData Job`
 - retry attempts `0`
+- success action `1` and failure action `2`, both terminal actions
 - target server ID `0`, representing the local SQL Server
 - schedule count `0`
 
