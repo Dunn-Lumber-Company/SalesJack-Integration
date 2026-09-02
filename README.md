@@ -6,7 +6,7 @@ The integration extracts CSV files on the SQL Server, validates them in PowerShe
 
 ## Current status
 
-**BTTest export, validation, RSA SFTP authentication, and controlled schema-review delivery are proven. Production deployment has not started.**
+**BTTest export, validation, RSA SFTP authentication, schema acceptance, and the folder-level completion protocol are proven. Production SQL deployment scripts are prepared but have not been executed.**
 
 Validated as of August 2026:
 
@@ -39,7 +39,7 @@ SQL performs extraction and CSV generation. PowerShell owns orchestration, valid
 | Environment | SQL Server | Database | SQL objects | Status |
 |---|---|---|---|---|
 | Test | `AZ-SQLW22-02` | `BTTest` | `dbo.SalesJackCsvText_Test`, `dbo.SalesJackWriteCsv_Test`, `dbo.SalesJackDataExport_Test` | Export and validation tested |
-| Production | `AZ-SQLW22-01` | `btprod` | Must use the Dunn prefix, for example `dbo.1782SalesJackDataExport` | Not deployed |
+| Production | `AZ-SQLW22-01` | `btprod` | `dbo.1782SalesJackCsvText`, `dbo.1782SalesJackWriteCsv`, `dbo.1782SalesJackDataExport` | Scripts prepared; not deployed |
 
 The current PowerShell script is hardcoded for BTTest. It must be made environment-neutral before production deployment.
 
@@ -59,9 +59,16 @@ src/
     005_Create_SQLAgent_Job_BTTest.sql
     006_Create_InvoicePackage_Job_BTTest.sql
     007_Verify_Requested_Columns_BTTest.sql
+    008_Create_1782SalesJackCsvText_Production.sql
+    009_Create_1782SalesJackWriteCsv_Production.sql
+    010_Create_1782SalesJackDataExport_Production.sql
+    011_Verify_1782SalesJack_Production.sql
+    012_Create_1782SalesJack_OrderHeader_Index_Production.sql
+    013_Rollback_1782SalesJack_Production.sql
 config/
 deploy/
 docs/
+  PRODUCTION_OBJECT_DEPLOYMENT.md
   VENDOR_COLUMN_RECONCILIATION.md
 tests/
 ```
@@ -323,11 +330,11 @@ Rollback consists of disabling the SQL Agent jobs, removing the deployed PowerSh
 
 ## Known implementation gaps
 
-- The seven-file vendor schema package and complete-folder publisher require a controlled BTTest execution and SalesJack confirmation.
+- The accepted seven-file validation package and folder-level completion protocol are recorded on PR #5.
 - Package identifiers and final vendor filename format are not implemented in the main scheduled job.
 - SalesJack acknowledgement and error status handling is not implemented.
 - Current timestamps are generated from server-local time. Vendor-facing generated timestamps must be changed to UTC.
-- Production object names and environment configuration are not implemented.
+- Production SQL object names are implemented but not deployed. PowerShell environment configuration remains outstanding.
 - Production schedule, reconciliation windows, retention, alerting, and operational ownership require final approval.
 - SalesJack file-size limits and the exact acknowledgement/error status schema remain to be confirmed.
 - Azure host-key rotation must be handled using explicit Microsoft-published East US fingerprints.
