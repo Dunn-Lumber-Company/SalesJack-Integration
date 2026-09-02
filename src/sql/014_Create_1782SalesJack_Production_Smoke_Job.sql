@@ -57,6 +57,7 @@ EXEC @ReturnCode = msdb.dbo.sp_add_jobstep
     @step_name = N'Create and validate local Job CSV',
     @step_id = 1,
     @subsystem = N'CmdExec',
+    @proxy_id = 0,
     @command = N'"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "C:\Scripts\SalesJack\SalesJackDataExport-Production.ps1" -ExportData Job',
     @cmdexec_success_code = 0,
     @on_success_action = 1,
@@ -68,7 +69,7 @@ IF @ReturnCode <> 0
 BEGIN
     EXEC msdb.dbo.sp_delete_job
         @job_id = @JobId,
-        @delete_unused_schedule = 1;
+        @delete_unused_schedule = 0;
 
     THROW 51022, 'Failed to create the production SalesJack smoke-test job step. The partial job was removed.', 1;
 END;
@@ -81,7 +82,7 @@ IF @ReturnCode <> 0
 BEGIN
     EXEC msdb.dbo.sp_delete_job
         @job_id = @JobId,
-        @delete_unused_schedule = 1;
+        @delete_unused_schedule = 0;
 
     THROW 51023, 'Failed to assign the production SalesJack smoke-test job. The partial job was removed.', 1;
 END;
