@@ -5,9 +5,15 @@ SET NOCOUNT ON;
 SET XACT_ABORT ON;
 GO
 
+/*
+    SET NOEXEC remains active across GO batches. If either environment check
+    fails, every later batch in this file is compiled but not executed.
+*/
 IF UPPER(CONVERT(sysname, SERVERPROPERTY('MachineName'))) <> N'AZ-SQLW22-01'
+   OR DB_NAME() <> N'btprod'
 BEGIN
-    THROW 51090, 'This script may run only on AZ-SQLW22-01.', 1;
+    RAISERROR('This script may run only on AZ-SQLW22-01 / btprod.', 16, 1);
+    SET NOEXEC ON;
 END;
 GO
 
@@ -68,4 +74,8 @@ INNER JOIN sys.schemas AS schemaInfo
 ORDER BY objectInfo.name;
 
 PRINT '1782 SALESJACK PRODUCTION OBJECT VERIFICATION: PASSED';
+GO
+
+/* Restore normal execution for the current SSMS session. */
+SET NOEXEC OFF;
 GO
