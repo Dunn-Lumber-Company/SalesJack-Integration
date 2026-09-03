@@ -1,7 +1,37 @@
 [CmdletBinding()]
 param
 (
-    [ValidateSet('Job')]
+    [ValidateSet(
+        'ALL',
+        'PHASE1',
+        'PHASE2',
+        'PHASE3',
+        'PHASE4',
+        'Branch',
+        'Customer',
+        'CustomerAddress',
+        'CustomerContact',
+        'CustomerType',
+        'Department',
+        'InvoicePackage',
+        'Job',
+        'OrderPackage',
+        'OrderStatus',
+        'Per',
+        'Product',
+        'ProductGroup',
+        'ProductType',
+        'PurchaseOrderHeader',
+        'Region',
+        'SalesAnalysis3',
+        'SalesRep',
+        'SaleType',
+        'SellPriceProfile',
+        'SellPriceRule',
+        'Supplier',
+        'SupplierType',
+        'Users'
+    )]
     [string]$ExportData = 'Job',
 
     [Nullable[datetime]]$RangeStart,
@@ -25,6 +55,7 @@ $CurrentDate = Get-Date
     Current release:
       - Production local-validation gate
       - Runs only on AZ-SQLW22-01
+      - Supports the approved FULL_REPLACE export set for local validation
       - SFTP publication and archiving are blocked
       - Phase 1 through Phase 4 FULL_REPLACE datasets
       - Phase 5 InvoiceHeader/InvoiceLine RANGE_REPLACE package
@@ -47,6 +78,7 @@ $CurrentDate = Get-Date
       2026-08-20  Add SalesAnalysis3 range replacement with duplicate preservation.
       2026-08-25  Add RSA SFTP, SHA-256 hash files, and one folder-level completion marker.
       2026-09-02  Add production-only local validation runner and SFTP release gate.
+      2026-09-03  Open production local validation from Job-only to the approved export set.
 #>
 
 # -----------------------------------------------------------------------------
@@ -1017,11 +1049,6 @@ function Add-SalesJackArchive
 
 try
 {
-    if ($ExportData -ne 'Job')
-    {
-        throw 'This production release permits only the Job smoke-test export.'
-    }
-
     if ($EnableSftp.IsPresent)
     {
         throw 'Production SFTP publication is blocked. Complete the local production validation and controlled publication release before enabling this switch.'
