@@ -32,6 +32,8 @@ The default nightly package includes:
 
 No per-file `.DONE` files are produced.
 
+After a successful publication, the local staging folder is moved to `C:\Scripts\SalesJack\Data\Archive`. Archived production package folders are retained for 15 days by default. Failed publications leave the staging folder in place for investigation.
+
 ## Catch-Up Run
 
 Use a manual catch-up run after the historical backfill and before enabling the schedule.
@@ -58,6 +60,15 @@ Enable the job only after the catch-up package is accepted by SalesJack:
 ```sql
 :r .\019_Enable_1782SalesJack_Production_Nightly_Job.sql
 ```
+
+## Archive Retention
+
+The nightly runner accepts these optional parameters:
+
+- `ArchiveFolder`: defaults to `C:\Scripts\SalesJack\Data\Archive`
+- `ArchiveRetentionDays`: defaults to `15`
+
+Only archived folders matching `ProductionPackage_*` are removed by retention cleanup.
 
 ## Operating Rule
 
