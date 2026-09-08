@@ -11,6 +11,8 @@ param
 
     [datetime]$RemoteDate = (Get-Date),
 
+    [string]$PendingAckFolder = 'C:\Scripts\SalesJack\Data\PendingAck',
+
     [string]$ArchiveFolder = 'C:\Scripts\SalesJack\Data\Archive',
 
     [ValidateRange(1, 365)]
@@ -36,8 +38,8 @@ $script:RemoteDateLockStream = $null
       - Includes current FULL snapshot files
       - Publishes CSV and HASH files first
       - Publishes one folder-level /.status/.DONE marker last
-      - Moves the published staging folder into Data\Archive
-      - Removes archived production package folders older than retention
+      - Moves the published staging folder into Data\PendingAck
+      - Removes acknowledged archived one-day nightly package folders older than retention
 #>
 
 if (-not (Test-Path -LiteralPath $PackageScriptPath -PathType Leaf))
@@ -80,9 +82,12 @@ if (-not (Test-Path -LiteralPath $LogFolder -PathType Container))
     throw "Log folder does not exist: $LogFolder"
 }
 
-if (-not (Test-Path -LiteralPath $ArchiveFolder -PathType Container))
+foreach ($folder in @($PendingAckFolder, $ArchiveFolder))
 {
-    throw "Archive folder does not exist: $ArchiveFolder"
+    if (-not (Test-Path -LiteralPath $folder -PathType Container))
+    {
+        New-Item -Path $folder -ItemType Directory -Force | Out-Null
+    }
 }
 
 $remoteDateKey = $RemoteDate.ToString('yyyy-MM-dd')
@@ -138,15 +143,15 @@ try
     }
 
     $stagingFolderItem = Get-Item -LiteralPath $stagingFolder -ErrorAction Stop
-    $archiveDestination = Join-Path $ArchiveFolder $stagingFolderItem.Name
+    $pendingAckDestination = Join-Path $PendingAckFolder $stagingFolderItem.Name
 
-    if (Test-Path -LiteralPath $archiveDestination)
+    if (Test-Path -LiteralPath $pendingAckDestination)
     {
-        throw "Archive destination already exists: $archiveDestination"
+        throw "Pending acknowledgement destination already exists: $pendingAckDestination"
     }
 
-    Move-Item -LiteralPath $stagingFolder -Destination $ArchiveFolder -ErrorAction Stop
-    Write-Host "Archived published package folder to $archiveDestination."
+    Move-Item -LiteralPath $stagingFolder -Destination $PendingAckFolder -ErrorAction Stop
+    Write-Host "Moved published package folder to pending acknowledgement: $pendingAckDestination."
 
     $retentionCutoff = (Get-Date).AddDays(-$ArchiveRetentionDays)
     $expiredPackageFolders = @(
@@ -157,19 +162,7 @@ try
                     return $false
                 }
 
-                if ($_.Name -notmatch '^ProductionPackage_Daily_(?<Start>\d{8})_(?<End>\d{8})_\d{8}T\d{6}Z
-
-    Write-Host 'SALESJACK PRODUCTION NIGHTLY RUN: PASSED' -ForegroundColor Green
-}
-finally
-{
-    if ($null -ne $script:RemoteDateLockStream)
-    {
-        $script:RemoteDateLockStream.Dispose()
-        $script:RemoteDateLockStream = $null
-    }
-}
-)
+                if ($_.Name -notmatch '^ProductionPackage_Daily_(?<Start>\d{8})_(?<End>\d{8})_\d{8}T\d{6}Z$')
                 {
                     return $false
                 }
@@ -193,7 +186,7 @@ finally
     foreach ($expiredPackageFolder in $expiredPackageFolders)
     {
         Remove-Item -LiteralPath $expiredPackageFolder.FullName -Recurse -Force -ErrorAction Stop
-        Write-Host "Removed expired archived nightly package folder $($expiredPackageFolder.Name)."
+        Write-Host "Removed expired acknowledged archived nightly package folder $($expiredPackageFolder.Name)."
     }
 
     Write-Host 'SALESJACK PRODUCTION NIGHTLY RUN: PASSED' -ForegroundColor Green
