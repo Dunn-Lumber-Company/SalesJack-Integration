@@ -89,6 +89,18 @@ IF
     FROM msdb.dbo.sysjobs AS jobInfo
     INNER JOIN msdb.dbo.sysjobschedules AS jobSchedule
         ON jobSchedule.job_id = jobInfo.job_id
+    WHERE jobInfo.name = @JobName
+) <> 1
+BEGIN
+    THROW 51054, 'The production nightly job must have exactly one attached schedule.', 1;
+END;
+
+IF
+(
+    SELECT COUNT_BIG(*)
+    FROM msdb.dbo.sysjobs AS jobInfo
+    INNER JOIN msdb.dbo.sysjobschedules AS jobSchedule
+        ON jobSchedule.job_id = jobInfo.job_id
     INNER JOIN msdb.dbo.sysschedules AS scheduleInfo
         ON scheduleInfo.schedule_id = jobSchedule.schedule_id
     WHERE jobInfo.name = @JobName
@@ -98,7 +110,7 @@ IF
       AND scheduleInfo.active_start_time = 013000
 ) <> 1
 BEGIN
-    THROW 51054, 'The production nightly job must have exactly one enabled daily 1:30 AM schedule.', 1;
+    THROW 51055, 'The production nightly job must have one enabled daily 1:30 AM schedule.', 1;
 END;
 
 SELECT
@@ -119,6 +131,7 @@ SELECT
     stepInfo.retry_attempts AS RetryAttempts,
     jobServer.server_id AS TargetServerID,
     scheduleInfo.name AS ScheduleName,
+    COUNT(*) OVER (PARTITION BY jobInfo.job_id) AS AttachedScheduleCount,
     scheduleInfo.enabled AS ScheduleEnabled,
     scheduleInfo.freq_type AS FrequencyType,
     scheduleInfo.freq_interval AS FrequencyInterval,
