@@ -11,6 +11,13 @@ param
 
     [datetime]$RemoteDate = (Get-Date),
 
+    [string]$PendingAckFolder = 'C:\Scripts\SalesJack\Data\PendingAck',
+
+    [string]$ArchiveFolder = 'C:\Scripts\SalesJack\Data\Archive',
+
+    [ValidateRange(1, 365)]
+    [int]$ArchiveRetentionDays = 15,
+
     [switch]$ExcludeFullSnapshot
 )
 
@@ -31,6 +38,8 @@ $script:RemoteDateLockStream = $null
       - Includes current FULL snapshot files
       - Publishes CSV and HASH files first
       - Publishes one folder-level /.status/.DONE marker last
+      - Moves the published staging folder into Data\PendingAck
+      - Removes acknowledged archived one-day nightly package folders older than retention
 #>
 
 if (-not (Test-Path -LiteralPath $PackageScriptPath -PathType Leaf))
@@ -71,6 +80,14 @@ if ($effectiveRangeStart.Date -ge $effectiveRangeEndExclusive.Date)
 if (-not (Test-Path -LiteralPath $LogFolder -PathType Container))
 {
     throw "Log folder does not exist: $LogFolder"
+}
+
+foreach ($folder in @($PendingAckFolder, $ArchiveFolder))
+{
+    if (-not (Test-Path -LiteralPath $folder -PathType Container))
+    {
+        New-Item -Path $folder -ItemType Directory -Force | Out-Null
+    }
 }
 
 $remoteDateKey = $RemoteDate.ToString('yyyy-MM-dd')
@@ -123,6 +140,53 @@ try
     if ($LASTEXITCODE -ne 0)
     {
         throw "Production package publication failed with exit code $LASTEXITCODE."
+    }
+
+    $stagingFolderItem = Get-Item -LiteralPath $stagingFolder -ErrorAction Stop
+    $pendingAckDestination = Join-Path $PendingAckFolder $stagingFolderItem.Name
+
+    if (Test-Path -LiteralPath $pendingAckDestination)
+    {
+        throw "Pending acknowledgement destination already exists: $pendingAckDestination"
+    }
+
+    Move-Item -LiteralPath $stagingFolder -Destination $PendingAckFolder -ErrorAction Stop
+    Write-Host "Moved published package folder to pending acknowledgement: $pendingAckDestination."
+
+    $retentionCutoff = (Get-Date).AddDays(-$ArchiveRetentionDays)
+    $expiredPackageFolders = @(
+        Get-ChildItem -LiteralPath $ArchiveFolder -Directory |
+            Where-Object {
+                if ($_.LastWriteTime -ge $retentionCutoff)
+                {
+                    return $false
+                }
+
+                if ($_.Name -notmatch '^ProductionPackage_Daily_(?<Start>\d{8})_(?<End>\d{8})_\d{8}T\d{6}Z$')
+                {
+                    return $false
+                }
+
+                $packageStart = [datetime]::ParseExact(
+                    $Matches.Start,
+                    'yyyyMMdd',
+                    [System.Globalization.CultureInfo]::InvariantCulture
+                )
+
+                $packageEnd = [datetime]::ParseExact(
+                    $Matches.End,
+                    'yyyyMMdd',
+                    [System.Globalization.CultureInfo]::InvariantCulture
+                )
+
+                return $packageEnd -eq $packageStart.AddDays(1)
+            }
+    )
+
+    foreach ($expiredPackageFolder in $expiredPackageFolders)
+    {
+        Remove-Item -LiteralPath $expiredPackageFolder.FullName -Recurse -Force -ErrorAction Stop
+        Write-Host "Removed expired acknowledged archived nightly package folder $($expiredPackageFolder.Name)."
     }
 
     Write-Host 'SALESJACK PRODUCTION NIGHTLY RUN: PASSED' -ForegroundColor Green
