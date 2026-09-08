@@ -1,0 +1,64 @@
+# Production Nightly SalesJack Run
+
+## Purpose
+
+Run the approved SalesJack production export every night at 1:30 AM from `AZ-SQLW22-01`.
+
+The job creates one isolated package, publishes all CSV and HASH payload files, then publishes one folder-level completion marker.
+
+## Default Nightly Range
+
+The default nightly range is:
+
+- `RangeStart`: yesterday at `00:00`
+- `RangeEndExclusive`: today at `00:00`
+- Remote folder: `/${YYYY-MM-DD}` for the run date
+
+Example:
+
+A job that starts on `2026-09-09` publishes to `/2026-09-09` and includes transactional records from `2026-09-08` through `2026-09-09` exclusive.
+
+## Package Contents
+
+The default nightly package includes:
+
+- 21 current FULL snapshot CSV files
+- 2 InvoicePackage CSV files for the date range
+- 3 OrderPackage CSV files for the modified range
+- 1 SalesAnalysis3 CSV file for the date range
+- 27 CSV files total
+- 27 `.HASH` files
+- 1 folder-level `/.status/.DONE` marker
+
+No per-file `.DONE` files are produced.
+
+## Catch-Up Run
+
+Use a manual catch-up run after the historical backfill and before enabling the schedule.
+
+Example:
+
+```powershell
+& 'C:\Scripts\SalesJack\Invoke-SalesJackProductionNightlyRun.ps1' -RangeStart ([datetime]'2026-09-01') -RangeEndExclusive ([datetime]'2026-09-08') -RemoteDate ([datetime]'2026-09-08')
+```
+
+This publishes one catch-up folder for the full missing range.
+
+## SQL Agent Deployment
+
+Run these scripts in `msdb` on `AZ-SQLW22-01`:
+
+1. `017_Create_1782SalesJack_Production_Nightly_Job.sql`
+2. `018_Verify_1782SalesJack_Production_Nightly_Job.sql`
+
+The create script leaves the job disabled.
+
+Enable the job only after the catch-up package is accepted by SalesJack:
+
+```sql
+:r .\019_Enable_1782SalesJack_Production_Nightly_Job.sql
+```
+
+## Operating Rule
+
+Do not publish two packages to the same remote dated folder. The publisher refuses to publish if payload files, `.part` files, or `/.status/.DONE` already exist.
