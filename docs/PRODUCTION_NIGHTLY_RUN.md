@@ -4,7 +4,7 @@
 
 Run the approved SalesJack production export every night at 1:30 AM from `AZ-SQLW22-01`.
 
-The job creates one isolated package, takes a date-scoped publication lock, publishes all CSV and HASH payload files, then publishes one folder-level completion marker.
+The job creates one isolated package under a build-wide package lock, takes a date-scoped publication lock, publishes all CSV and HASH payload files, then publishes one folder-level completion marker.
 
 ## Default Nightly Range
 
@@ -51,7 +51,7 @@ Run these scripts in `msdb` on `AZ-SQLW22-01`:
 1. `017_Create_1782SalesJack_Production_Nightly_Job.sql`
 2. `018_Verify_1782SalesJack_Production_Nightly_Job.sql`
 
-The create script leaves the job disabled. The verification script requires exactly one attached schedule and confirms it is the enabled daily 1:30 AM schedule.
+The create script leaves the job disabled. The verification script requires exactly one attached schedule and confirms it is enabled, daily, starts at 1:30 AM, and runs once per day.
 
 Enable the job only after the catch-up package is accepted by SalesJack:
 
@@ -61,4 +61,4 @@ Enable the job only after the catch-up package is accepted by SalesJack:
 
 ## Operating Rule
 
-Do not publish two packages to the same remote dated folder. The nightly runner serializes publication by remote date using a local lock file. The publisher also refuses to publish if payload files, `.part` files, or `/.status/.DONE` already exist.
+Do not publish two packages to the same remote dated folder. The package builder serializes access to the shared Data folder during package discovery. The nightly runner serializes publication by remote date using a local lock file. The publisher also refuses to publish if payload files, `.part` files, or `/.status/.DONE` already exist.
