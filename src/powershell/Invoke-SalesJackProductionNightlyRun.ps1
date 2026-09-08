@@ -109,7 +109,9 @@ try
         throw "Production package creation failed with exit code $LASTEXITCODE."
     }
 
-    $stagingFolder = @($packageOutput | Where-Object { $null -ne $_.PSObject.Properties['StagingFolder'] } | Select-Object -First 1 -ExpandProperty StagingFolder)
+    [string]$stagingFolder = $packageOutput |
+        Where-Object { $null -ne $_.PSObject.Properties['StagingFolder'] } |
+        Select-Object -First 1 -ExpandProperty StagingFolder
 
     if ([string]::IsNullOrWhiteSpace($stagingFolder))
     {
