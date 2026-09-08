@@ -41,31 +41,39 @@ if (-not (Test-Path -LiteralPath $PublishScriptPath -PathType Leaf))
 
 $runDate = (Get-Date).Date
 
-if ($null -eq $RangeStart)
+[datetime]$effectiveRangeStart = if ($null -eq $RangeStart)
 {
-    $RangeStart = $runDate.AddDays(-1)
+    $runDate.AddDays(-1)
+}
+else
+{
+    [datetime]$RangeStart
 }
 
-if ($null -eq $RangeEndExclusive)
+[datetime]$effectiveRangeEndExclusive = if ($null -eq $RangeEndExclusive)
 {
-    $RangeEndExclusive = $runDate
+    $runDate
+}
+else
+{
+    [datetime]$RangeEndExclusive
 }
 
-if ($RangeStart.Value.Date -ge $RangeEndExclusive.Value.Date)
+if ($effectiveRangeStart.Date -ge $effectiveRangeEndExclusive.Date)
 {
     throw 'RangeStart must be earlier than RangeEndExclusive.'
 }
 
-$packageName = 'Daily_{0}_{1}' -f $RangeStart.Value.ToString('yyyyMMdd'), $RangeEndExclusive.Value.ToString('yyyyMMdd')
+$packageName = 'Daily_{0}_{1}' -f $effectiveRangeStart.ToString('yyyyMMdd'), $effectiveRangeEndExclusive.ToString('yyyyMMdd')
 $expectedCsvCount = if ($ExcludeFullSnapshot.IsPresent) { 6 } else { 27 }
 
 if ($ExcludeFullSnapshot.IsPresent)
 {
-    $packageOutput = & $PackageScriptPath -PackageName $packageName -RangeStart $RangeStart.Value -RangeEndExclusive $RangeEndExclusive.Value -ExpectedCsvCount $expectedCsvCount
+    $packageOutput = & $PackageScriptPath -PackageName $packageName -RangeStart $effectiveRangeStart -RangeEndExclusive $effectiveRangeEndExclusive -ExpectedCsvCount $expectedCsvCount
 }
 else
 {
-    $packageOutput = & $PackageScriptPath -PackageName $packageName -RangeStart $RangeStart.Value -RangeEndExclusive $RangeEndExclusive.Value -IncludeFullSnapshot -ExpectedCsvCount $expectedCsvCount
+    $packageOutput = & $PackageScriptPath -PackageName $packageName -RangeStart $effectiveRangeStart -RangeEndExclusive $effectiveRangeEndExclusive -IncludeFullSnapshot -ExpectedCsvCount $expectedCsvCount
 }
 
 if ($LASTEXITCODE -ne 0)
