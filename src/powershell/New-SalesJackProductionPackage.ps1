@@ -23,6 +23,11 @@ param
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+$SalesJackRootFolder = Split-Path -Parent $DataFolder
+$LogFolder = Join-Path $SalesJackRootFolder 'Logs'
+$PackageBuildLockPath = Join-Path $LogFolder 'SalesJackProductionPackageBuild.lock'
+$script:PackageBuildLockStream = $null
+
 <#
     Builds one isolated production SalesJack package.
 
@@ -49,6 +54,25 @@ if (-not (Test-Path -LiteralPath $DataFolder -PathType Container))
 if ($RangeStart.Date -ge $RangeEndExclusive.Date)
 {
     throw 'RangeStart must be earlier than RangeEndExclusive.'
+}
+
+if (-not (Test-Path -LiteralPath $LogFolder -PathType Container))
+{
+    throw "Log folder does not exist: $LogFolder"
+}
+
+try
+{
+    $script:PackageBuildLockStream = [System.IO.File]::Open(
+        $PackageBuildLockPath,
+        [System.IO.FileMode]::OpenOrCreate,
+        [System.IO.FileAccess]::ReadWrite,
+        [System.IO.FileShare]::None
+    )
+}
+catch [System.IO.IOException]
+{
+    throw 'Another SalesJack production package build is already running.'
 }
 
 if ($null -eq $ExpectedCsvCount)
@@ -183,3 +207,9 @@ $summary
 $stagedCsvFiles | Select-Object Name, Length | Format-Table -AutoSize
 
 Write-Host 'SALESJACK PRODUCTION PACKAGE CREATION: PASSED' -ForegroundColor Green
+
+if ($null -ne $script:PackageBuildLockStream)
+{
+    $script:PackageBuildLockStream.Dispose()
+    $script:PackageBuildLockStream = $null
+}
