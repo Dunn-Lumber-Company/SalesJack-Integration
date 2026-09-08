@@ -1,0 +1,90 @@
+[CmdletBinding()]
+param
+(
+    [string]$PackageScriptPath = 'C:\Scripts\SalesJack\New-SalesJackProductionPackage.ps1',
+
+    [string]$PublishScriptPath = 'C:\Scripts\SalesJack\Publish-SalesJackPackage.ps1',
+
+    [Nullable[datetime]]$RangeStart,
+
+    [Nullable[datetime]]$RangeEndExclusive,
+
+    [datetime]$RemoteDate = (Get-Date),
+
+    [switch]$ExcludeFullSnapshot
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+<#
+    Runs one production SalesJack package end to end.
+
+    Default scheduled behavior:
+      - RangeStart: yesterday at 00:00
+      - RangeEndExclusive: today at 00:00
+      - Remote folder: /yyyy-MM-dd for the run date
+      - Includes current FULL snapshot files
+      - Publishes CSV and HASH files first
+      - Publishes one folder-level /.status/.DONE marker last
+#>
+
+if (-not (Test-Path -LiteralPath $PackageScriptPath -PathType Leaf))
+{
+    throw "Package script does not exist: $PackageScriptPath"
+}
+
+if (-not (Test-Path -LiteralPath $PublishScriptPath -PathType Leaf))
+{
+    throw "Publish script does not exist: $PublishScriptPath"
+}
+
+$runDate = (Get-Date).Date
+
+if ($null -eq $RangeStart)
+{
+    $RangeStart = $runDate.AddDays(-1)
+}
+
+if ($null -eq $RangeEndExclusive)
+{
+    $RangeEndExclusive = $runDate
+}
+
+if ($RangeStart.Value.Date -ge $RangeEndExclusive.Value.Date)
+{
+    throw 'RangeStart must be earlier than RangeEndExclusive.'
+}
+
+$packageName = 'Daily_{0}_{1}' -f $RangeStart.Value.ToString('yyyyMMdd'), $RangeEndExclusive.Value.ToString('yyyyMMdd')
+$expectedCsvCount = if ($ExcludeFullSnapshot.IsPresent) { 6 } else { 27 }
+
+if ($ExcludeFullSnapshot.IsPresent)
+{
+    $packageOutput = & $PackageScriptPath -PackageName $packageName -RangeStart $RangeStart.Value -RangeEndExclusive $RangeEndExclusive.Value -ExpectedCsvCount $expectedCsvCount
+}
+else
+{
+    $packageOutput = & $PackageScriptPath -PackageName $packageName -RangeStart $RangeStart.Value -RangeEndExclusive $RangeEndExclusive.Value -IncludeFullSnapshot -ExpectedCsvCount $expectedCsvCount
+}
+
+if ($LASTEXITCODE -ne 0)
+{
+    throw "Production package creation failed with exit code $LASTEXITCODE."
+}
+
+$stagingFolder = @($packageOutput | Where-Object { $null -ne $_.PSObject.Properties['StagingFolder'] } | Select-Object -First 1 -ExpandProperty StagingFolder)
+
+if ([string]::IsNullOrWhiteSpace($stagingFolder))
+{
+    throw 'Production package creation did not return a staging folder.'
+}
+
+& $PublishScriptPath -StagingFolder $stagingFolder -ExpectedCsvCount $expectedCsvCount -RemoteDate $RemoteDate
+
+if ($LASTEXITCODE -ne 0)
+{
+    throw "Production package publication failed with exit code $LASTEXITCODE."
+}
+
+Write-Host 'SALESJACK PRODUCTION NIGHTLY RUN: PASSED' -ForegroundColor Green
