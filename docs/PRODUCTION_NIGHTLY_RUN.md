@@ -4,7 +4,7 @@
 
 Run the approved SalesJack production export every night at 1:30 AM from `AZ-SQLW22-01`.
 
-The job creates one isolated package under a build-wide package lock, takes a date-scoped publication lock, publishes all CSV and HASH payload files, then publishes one folder-level completion marker.
+The job creates one isolated package under a build-wide package lock, takes a date-scoped publication lock, publishes all CSV and HASH payload files, then publishes one folder-level completion marker. After publication, the package is held locally pending SalesJack acknowledgement.
 
 ## Default Nightly Range
 
@@ -32,7 +32,9 @@ The default nightly package includes:
 
 No per-file `.DONE` files are produced.
 
-After a successful publication, the local staging folder is moved to `C:\Scripts\SalesJack\Data\Archive`. Routine one-day nightly package folders are retained for 15 days by default. Manual catch-up and backfill evidence folders are archived but are not removed by the automatic retention cleanup. Failed publications leave the staging folder in place for investigation.
+After a successful publication, the local staging folder is moved to `C:\Scripts\SalesJack\Data\PendingAck`. This keeps the working Data folder clean without starting retention before SalesJack confirms ingestion.
+
+Move a package from `PendingAck` to `C:\Scripts\SalesJack\Data\Archive` only after a successful SalesJack acknowledgement. Routine one-day nightly package folders in Archive are retained for 15 days by default. Manual catch-up and backfill evidence folders are archived but are not removed by the automatic retention cleanup. Failed publications leave the staging folder in place for investigation.
 
 ## Catch-Up Run
 
@@ -65,12 +67,13 @@ Enable the job only after the catch-up package is accepted by SalesJack:
 
 The nightly runner accepts these optional parameters:
 
+- `PendingAckFolder`: defaults to `C:\Scripts\SalesJack\Data\PendingAck`
 - `ArchiveFolder`: defaults to `C:\Scripts\SalesJack\Data\Archive`
 - `ArchiveRetentionDays`: defaults to `15`
 
-Only archived one-day nightly folders are removed by retention cleanup. A folder must match `ProductionPackage_Daily_YYYYMMDD_YYYYMMDD_*`, and the end date in the folder name must be exactly one day after the start date.
+Only acknowledged archived one-day nightly folders are removed by retention cleanup. A folder must be in `Archive`, match `ProductionPackage_Daily_YYYYMMDD_YYYYMMDD_*`, and have an end date exactly one day after the start date.
 
-Manual catch-up folders, multi-day daily folders, and backfill evidence folders are not automatically deleted. Retire those folders manually only after SalesJack validation and internal audit needs are complete.
+Packages in `PendingAck` are never removed by retention cleanup. Manual catch-up folders, multi-day daily folders, and backfill evidence folders are not automatically deleted. Retire those folders manually only after SalesJack validation and internal audit needs are complete.
 
 ## Operating Rule
 
