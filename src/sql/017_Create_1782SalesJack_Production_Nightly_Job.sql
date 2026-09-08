@@ -34,6 +34,16 @@ BEGIN
     THROW 51040, 'The production SalesJack nightly job already exists. No change made.', 1;
 END;
 
+IF EXISTS
+(
+    SELECT 1
+    FROM msdb.dbo.sysschedules
+    WHERE name = @ScheduleName
+)
+BEGIN
+    THROW 51046, 'The production SalesJack nightly schedule already exists without the expected job. No change made.', 1;
+END;
+
 EXEC @ReturnCode = msdb.dbo.sp_add_job
     @job_name = @JobName,
     @enabled = 0,
@@ -97,7 +107,11 @@ BEGIN
         @job_id = @JobId,
         @delete_unused_schedule = 0;
 
-    THROW 51044, 'Failed to attach the production SalesJack nightly schedule. The partial job was removed.', 1;
+    EXEC msdb.dbo.sp_delete_schedule
+        @schedule_name = @ScheduleName,
+        @force_delete = 1;
+
+    THROW 51044, 'Failed to attach the production SalesJack nightly schedule. The partial job and schedule were removed.', 1;
 END;
 
 EXEC @ReturnCode = msdb.dbo.sp_add_jobserver
@@ -110,7 +124,11 @@ BEGIN
         @job_id = @JobId,
         @delete_unused_schedule = 0;
 
-    THROW 51045, 'Failed to assign the production SalesJack nightly job. The partial job was removed.', 1;
+    EXEC msdb.dbo.sp_delete_schedule
+        @schedule_name = @ScheduleName,
+        @force_delete = 1;
+
+    THROW 51045, 'Failed to assign the production SalesJack nightly job. The partial job and schedule were removed.', 1;
 END;
 
 PRINT '1782 SALESJACK PRODUCTION NIGHTLY JOB CREATION: PASSED';
