@@ -11,6 +11,11 @@ param
 
     [datetime]$RemoteDate = (Get-Date),
 
+    [string]$ArchiveFolder = 'C:\Scripts\SalesJack\Data\Archive',
+
+    [ValidateRange(1, 365)]
+    [int]$ArchiveRetentionDays = 15,
+
     [switch]$ExcludeFullSnapshot
 )
 
@@ -31,6 +36,8 @@ $script:RemoteDateLockStream = $null
       - Includes current FULL snapshot files
       - Publishes CSV and HASH files first
       - Publishes one folder-level /.status/.DONE marker last
+      - Moves the published staging folder into Data\Archive
+      - Removes archived production package folders older than retention
 #>
 
 if (-not (Test-Path -LiteralPath $PackageScriptPath -PathType Leaf))
@@ -71,6 +78,11 @@ if ($effectiveRangeStart.Date -ge $effectiveRangeEndExclusive.Date)
 if (-not (Test-Path -LiteralPath $LogFolder -PathType Container))
 {
     throw "Log folder does not exist: $LogFolder"
+}
+
+if (-not (Test-Path -LiteralPath $ArchiveFolder -PathType Container))
+{
+    throw "Archive folder does not exist: $ArchiveFolder"
 }
 
 $remoteDateKey = $RemoteDate.ToString('yyyy-MM-dd')
@@ -123,6 +135,32 @@ try
     if ($LASTEXITCODE -ne 0)
     {
         throw "Production package publication failed with exit code $LASTEXITCODE."
+    }
+
+    $stagingFolderItem = Get-Item -LiteralPath $stagingFolder -ErrorAction Stop
+    $archiveDestination = Join-Path $ArchiveFolder $stagingFolderItem.Name
+
+    if (Test-Path -LiteralPath $archiveDestination)
+    {
+        throw "Archive destination already exists: $archiveDestination"
+    }
+
+    Move-Item -LiteralPath $stagingFolder -Destination $ArchiveFolder -ErrorAction Stop
+    Write-Host "Archived published package folder to $archiveDestination."
+
+    $retentionCutoff = (Get-Date).AddDays(-$ArchiveRetentionDays)
+    $expiredPackageFolders = @(
+        Get-ChildItem -LiteralPath $ArchiveFolder -Directory |
+            Where-Object {
+                $_.Name -like 'ProductionPackage_*' -and
+                $_.LastWriteTime -lt $retentionCutoff
+            }
+    )
+
+    foreach ($expiredPackageFolder in $expiredPackageFolders)
+    {
+        Remove-Item -LiteralPath $expiredPackageFolder.FullName -Recurse -Force -ErrorAction Stop
+        Write-Host "Removed expired archived package folder $($expiredPackageFolder.Name)."
     }
 
     Write-Host 'SALESJACK PRODUCTION NIGHTLY RUN: PASSED' -ForegroundColor Green
