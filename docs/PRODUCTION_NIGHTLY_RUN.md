@@ -32,7 +32,7 @@ The default nightly package includes:
 
 No per-file `.DONE` files are produced.
 
-After a successful publication, the local staging folder is moved to `C:\Scripts\SalesJack\Data\Archive`. Archived production package folders are retained for 15 days by default. Failed publications leave the staging folder in place for investigation.
+After a successful publication, the local staging folder is moved to `C:\Scripts\SalesJack\Data\Archive`. Routine one-day nightly package folders are retained for 15 days by default. Manual catch-up and backfill evidence folders are archived but are not removed by the automatic retention cleanup. Failed publications leave the staging folder in place for investigation.
 
 ## Catch-Up Run
 
@@ -68,7 +68,9 @@ The nightly runner accepts these optional parameters:
 - `ArchiveFolder`: defaults to `C:\Scripts\SalesJack\Data\Archive`
 - `ArchiveRetentionDays`: defaults to `15`
 
-Only archived folders matching `ProductionPackage_*` are removed by retention cleanup.
+Only archived one-day nightly folders are removed by retention cleanup. A folder must match `ProductionPackage_Daily_YYYYMMDD_YYYYMMDD_*`, and the end date in the folder name must be exactly one day after the start date.
+
+Manual catch-up folders, multi-day daily folders, and backfill evidence folders are not automatically deleted. Retire those folders manually only after SalesJack validation and internal audit needs are complete.
 
 ## Operating Rule
 
