@@ -107,10 +107,12 @@ IF
       AND scheduleInfo.enabled = 1
       AND scheduleInfo.freq_type = 4
       AND scheduleInfo.freq_interval = 1
+      AND scheduleInfo.freq_subday_type = 1
+      AND scheduleInfo.freq_subday_interval = 0
       AND scheduleInfo.active_start_time = 013000
 ) <> 1
 BEGIN
-    THROW 51055, 'The production nightly job must have one enabled daily 1:30 AM schedule.', 1;
+    THROW 51055, 'The production nightly job must have one enabled daily schedule that runs once at 1:30 AM.', 1;
 END;
 
 SELECT
@@ -135,6 +137,8 @@ SELECT
     scheduleInfo.enabled AS ScheduleEnabled,
     scheduleInfo.freq_type AS FrequencyType,
     scheduleInfo.freq_interval AS FrequencyInterval,
+    scheduleInfo.freq_subday_type AS SubdayType,
+    scheduleInfo.freq_subday_interval AS SubdayInterval,
     scheduleInfo.active_start_time AS ActiveStartTime
 FROM msdb.dbo.sysjobs AS jobInfo
 INNER JOIN msdb.dbo.sysjobsteps AS stepInfo
