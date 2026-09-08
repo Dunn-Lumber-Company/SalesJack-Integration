@@ -152,15 +152,48 @@ try
     $expiredPackageFolders = @(
         Get-ChildItem -LiteralPath $ArchiveFolder -Directory |
             Where-Object {
-                $_.Name -like 'ProductionPackage_*' -and
-                $_.LastWriteTime -lt $retentionCutoff
+                if ($_.LastWriteTime -ge $retentionCutoff)
+                {
+                    return $false
+                }
+
+                if ($_.Name -notmatch '^ProductionPackage_Daily_(?<Start>\d{8})_(?<End>\d{8})_\d{8}T\d{6}Z
+
+    Write-Host 'SALESJACK PRODUCTION NIGHTLY RUN: PASSED' -ForegroundColor Green
+}
+finally
+{
+    if ($null -ne $script:RemoteDateLockStream)
+    {
+        $script:RemoteDateLockStream.Dispose()
+        $script:RemoteDateLockStream = $null
+    }
+}
+)
+                {
+                    return $false
+                }
+
+                $packageStart = [datetime]::ParseExact(
+                    $Matches.Start,
+                    'yyyyMMdd',
+                    [System.Globalization.CultureInfo]::InvariantCulture
+                )
+
+                $packageEnd = [datetime]::ParseExact(
+                    $Matches.End,
+                    'yyyyMMdd',
+                    [System.Globalization.CultureInfo]::InvariantCulture
+                )
+
+                return $packageEnd -eq $packageStart.AddDays(1)
             }
     )
 
     foreach ($expiredPackageFolder in $expiredPackageFolders)
     {
         Remove-Item -LiteralPath $expiredPackageFolder.FullName -Recurse -Force -ErrorAction Stop
-        Write-Host "Removed expired archived package folder $($expiredPackageFolder.Name)."
+        Write-Host "Removed expired archived nightly package folder $($expiredPackageFolder.Name)."
     }
 
     Write-Host 'SALESJACK PRODUCTION NIGHTLY RUN: PASSED' -ForegroundColor Green
