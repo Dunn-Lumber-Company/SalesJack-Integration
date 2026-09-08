@@ -28,6 +28,17 @@ $LogFolder = Join-Path $SalesJackRootFolder 'Logs'
 $PackageBuildLockPath = Join-Path $LogFolder 'SalesJackProductionPackageBuild.lock'
 $script:PackageBuildLockStream = $null
 
+trap
+{
+    if ($null -ne $script:PackageBuildLockStream)
+    {
+        $script:PackageBuildLockStream.Dispose()
+        $script:PackageBuildLockStream = $null
+    }
+
+    throw $_
+}
+
 <#
     Builds one isolated production SalesJack package.
 
