@@ -166,7 +166,7 @@ if ($sidecarFiles.Count -ne 0)
     throw "Staging folder contains $($sidecarFiles.Count) sidecar or temporary files."
 }
 
-[pscustomobject]@{
+$summary = [pscustomobject]@{
     StagingFolder = $stagingFolder
     PackageID = $packageID
     GeneratedUTC = $generatedUtc
@@ -176,7 +176,9 @@ if ($sidecarFiles.Count -ne 0)
     ExpectedCsvCount = $ExpectedCsvCount
     ActualCsvCount = $stagedCsvFiles.Count
     TotalBytes = ($stagedCsvFiles | Measure-Object Length -Sum).Sum
-} | Format-List
+}
+
+$summary
 
 $stagedCsvFiles | Select-Object Name, Length | Format-Table -AutoSize
 
