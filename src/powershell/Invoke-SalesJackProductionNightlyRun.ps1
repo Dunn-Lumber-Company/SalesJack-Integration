@@ -17,6 +17,10 @@ param
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+$RootFolder = 'C:\Scripts\SalesJack'
+$LogFolder = Join-Path $RootFolder 'Logs'
+$script:RemoteDateLockStream = $null
+
 <#
     Runs one production SalesJack package end to end.
 
@@ -64,35 +68,68 @@ if ($effectiveRangeStart.Date -ge $effectiveRangeEndExclusive.Date)
     throw 'RangeStart must be earlier than RangeEndExclusive.'
 }
 
-$packageName = 'Daily_{0}_{1}' -f $effectiveRangeStart.ToString('yyyyMMdd'), $effectiveRangeEndExclusive.ToString('yyyyMMdd')
-$expectedCsvCount = if ($ExcludeFullSnapshot.IsPresent) { 6 } else { 27 }
-
-if ($ExcludeFullSnapshot.IsPresent)
+if (-not (Test-Path -LiteralPath $LogFolder -PathType Container))
 {
-    $packageOutput = & $PackageScriptPath -PackageName $packageName -RangeStart $effectiveRangeStart -RangeEndExclusive $effectiveRangeEndExclusive -ExpectedCsvCount $expectedCsvCount
-}
-else
-{
-    $packageOutput = & $PackageScriptPath -PackageName $packageName -RangeStart $effectiveRangeStart -RangeEndExclusive $effectiveRangeEndExclusive -IncludeFullSnapshot -ExpectedCsvCount $expectedCsvCount
+    throw "Log folder does not exist: $LogFolder"
 }
 
-if ($LASTEXITCODE -ne 0)
+$remoteDateKey = $RemoteDate.ToString('yyyy-MM-dd')
+$remoteDateLockPath = Join-Path $LogFolder ("SalesJackPublish_{0}.lock" -f $remoteDateKey)
+
+try
 {
-    throw "Production package creation failed with exit code $LASTEXITCODE."
+    try
+    {
+        $script:RemoteDateLockStream = [System.IO.File]::Open(
+            $remoteDateLockPath,
+            [System.IO.FileMode]::OpenOrCreate,
+            [System.IO.FileAccess]::ReadWrite,
+            [System.IO.FileShare]::None
+        )
+    }
+    catch [System.IO.IOException]
+    {
+        throw "Another SalesJack publication is already targeting /$remoteDateKey."
+    }
+
+    $packageName = 'Daily_{0}_{1}' -f $effectiveRangeStart.ToString('yyyyMMdd'), $effectiveRangeEndExclusive.ToString('yyyyMMdd')
+    $expectedCsvCount = if ($ExcludeFullSnapshot.IsPresent) { 6 } else { 27 }
+
+    if ($ExcludeFullSnapshot.IsPresent)
+    {
+        $packageOutput = & $PackageScriptPath -PackageName $packageName -RangeStart $effectiveRangeStart -RangeEndExclusive $effectiveRangeEndExclusive -ExpectedCsvCount $expectedCsvCount
+    }
+    else
+    {
+        $packageOutput = & $PackageScriptPath -PackageName $packageName -RangeStart $effectiveRangeStart -RangeEndExclusive $effectiveRangeEndExclusive -IncludeFullSnapshot -ExpectedCsvCount $expectedCsvCount
+    }
+
+    if ($LASTEXITCODE -ne 0)
+    {
+        throw "Production package creation failed with exit code $LASTEXITCODE."
+    }
+
+    $stagingFolder = @($packageOutput | Where-Object { $null -ne $_.PSObject.Properties['StagingFolder'] } | Select-Object -First 1 -ExpandProperty StagingFolder)
+
+    if ([string]::IsNullOrWhiteSpace($stagingFolder))
+    {
+        throw 'Production package creation did not return a staging folder.'
+    }
+
+    & $PublishScriptPath -StagingFolder $stagingFolder -ExpectedCsvCount $expectedCsvCount -RemoteDate $RemoteDate
+
+    if ($LASTEXITCODE -ne 0)
+    {
+        throw "Production package publication failed with exit code $LASTEXITCODE."
+    }
+
+    Write-Host 'SALESJACK PRODUCTION NIGHTLY RUN: PASSED' -ForegroundColor Green
 }
-
-$stagingFolder = @($packageOutput | Where-Object { $null -ne $_.PSObject.Properties['StagingFolder'] } | Select-Object -First 1 -ExpandProperty StagingFolder)
-
-if ([string]::IsNullOrWhiteSpace($stagingFolder))
+finally
 {
-    throw 'Production package creation did not return a staging folder.'
+    if ($null -ne $script:RemoteDateLockStream)
+    {
+        $script:RemoteDateLockStream.Dispose()
+        $script:RemoteDateLockStream = $null
+    }
 }
-
-& $PublishScriptPath -StagingFolder $stagingFolder -ExpectedCsvCount $expectedCsvCount -RemoteDate $RemoteDate
-
-if ($LASTEXITCODE -ne 0)
-{
-    throw "Production package publication failed with exit code $LASTEXITCODE."
-}
-
-Write-Host 'SALESJACK PRODUCTION NIGHTLY RUN: PASSED' -ForegroundColor Green
