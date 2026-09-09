@@ -23,6 +23,7 @@ Validated as of September 2026:
 - Three annual production backfill packages were delivered and processed by SalesJack.
 - Production catch-up package `/2026-09-08` was delivered with 27 CSV files, 27 HASH files, and one folder-level marker.
 - Nightly completion is signaled by one zero-byte `/YYYY-MM-DD/.status/.DONE` marker.
+- Generated CSVs are moved into isolated package folders. The root `Data` folder should not retain loose nightly CSV copies.
 - Published packages are held in `Data\PendingAck` until SalesJack acknowledgement, then moved to `Data\Archive`.
 
 ## Architecture
