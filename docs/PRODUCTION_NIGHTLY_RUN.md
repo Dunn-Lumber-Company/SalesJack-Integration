@@ -32,6 +32,8 @@ The default nightly package includes:
 
 No per-file `.DONE` files are produced.
 
+During package creation, generated CSV files are moved into the isolated staging folder. The root `C:\Scripts\SalesJack\Data` folder should not retain loose nightly CSV copies after a successful run.
+
 After a successful publication, the local staging folder is moved to `C:\Scripts\SalesJack\Data\PendingAck`. This keeps the working Data folder clean without starting retention before SalesJack confirms ingestion.
 
 Move a package from `PendingAck` to `C:\Scripts\SalesJack\Data\Archive` only after a successful SalesJack acknowledgement. Routine one-day nightly package folders in Archive are retained for 15 days by default. Manual catch-up and backfill evidence folders are archived but are not removed by the automatic retention cleanup. Failed publications leave the staging folder in place for investigation.

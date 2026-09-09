@@ -27,6 +27,7 @@ $SalesJackRootFolder = Split-Path -Parent $DataFolder
 $LogFolder = Join-Path $SalesJackRootFolder 'Logs'
 $PackageBuildLockPath = Join-Path $LogFolder 'SalesJackProductionPackageBuild.lock'
 $script:PackageBuildLockStream = $null
+$script:MovedSourceCsvPaths = @()
 
 trap
 {
@@ -138,7 +139,7 @@ function Invoke-ProductionExport
     return $newCsvFiles
 }
 
-function Copy-ToProductionPackage
+function Move-ToProductionPackage
 {
     param
     (
@@ -171,23 +172,30 @@ function Copy-ToProductionPackage
             throw "Staging file already exists: $destination"
         }
 
-        Copy-Item -LiteralPath $file.FullName -Destination $destination -ErrorAction Stop
+        Move-Item -LiteralPath $file.FullName -Destination $destination -ErrorAction Stop
+        $script:MovedSourceCsvPaths += $file.FullName
     }
 }
 
 if ($IncludeFullSnapshot.IsPresent)
 {
     $fullFiles = @(Invoke-ProductionExport -Dataset 'ALL' -ExpectedGeneratedCsvCount 21)
-    Copy-ToProductionPackage -Files $fullFiles
+    Move-ToProductionPackage -Files $fullFiles
 }
 
 $invoiceFiles = @(Invoke-ProductionExport -Dataset 'InvoicePackage' -PackageRangeStart $RangeStart -PackageRangeEndExclusive $RangeEndExclusive -ExpectedGeneratedCsvCount 2)
 $orderFiles = @(Invoke-ProductionExport -Dataset 'OrderPackage' -PackageRangeStart $RangeStart -PackageRangeEndExclusive $RangeEndExclusive -ExpectedGeneratedCsvCount 3)
 $salesAnalysisFiles = @(Invoke-ProductionExport -Dataset 'SalesAnalysis3' -PackageRangeStart $RangeStart -PackageRangeEndExclusive $RangeEndExclusive -ExpectedGeneratedCsvCount 1)
 
-Copy-ToProductionPackage -Files (@($invoiceFiles) + @($orderFiles) + @($salesAnalysisFiles))
+Move-ToProductionPackage -Files (@($invoiceFiles) + @($orderFiles) + @($salesAnalysisFiles))
 
 $stagedCsvFiles = @(Get-ChildItem -LiteralPath $stagingFolder -Filter '*.csv' -File | Sort-Object Name)
+$remainingMovedSourceCsvPaths = @($script:MovedSourceCsvPaths | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
+
+if ($remainingMovedSourceCsvPaths.Count -ne 0)
+{
+    throw "Package staging left $($remainingMovedSourceCsvPaths.Count) generated CSV file(s) in the Data folder."
+}
 
 if ($stagedCsvFiles.Count -ne $ExpectedCsvCount)
 {
