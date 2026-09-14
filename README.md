@@ -58,6 +58,7 @@ src/
     New-SalesJackSchemaTestPackage.ps1
     New-SalesJackProductionPackage.ps1
     Invoke-SalesJackProductionNightlyRun.ps1
+    Move-SalesJackAcknowledgedPackage.ps1
     Publish-SalesJackPackage.ps1
   sql/
     001_SalesJackCsvText_BTTest.sql
@@ -349,7 +350,7 @@ The production release is active enough for scheduled nightly operation after th
 2. Let the nightly runner create isolated `ProductionPackage_*` staging folders.
 3. Treat SFTP publication success as delivery only.
 4. Keep published packages in `Data\PendingAck` until SalesJack acknowledgement.
-5. Move acknowledged packages to `Data\Archive`.
+5. Move acknowledged packages to `Data\Archive` using `Move-SalesJackAcknowledgedPackage.ps1`.
 6. Retention deletes only acknowledged one-day nightly folders in `Archive` after the configured retention window.
 7. Retain manual catch-up and backfill evidence until SalesJack validation and internal audit needs are complete.
 
@@ -358,7 +359,8 @@ Rollback consists of disabling the SQL Agent jobs, removing the deployed PowerSh
 ## Known implementation gaps
 
 - Automated SalesJack `.ack` and `.error` polling is not implemented.
-- Manual movement from `PendingAck` to `Archive` is required after acknowledgement.
+- SalesJack acknowledgement is currently manual by email or ticket confirmation.
+- Use `Move-SalesJackAcknowledgedPackage.ps1` to move confirmed packages from `PendingAck` to `Archive`.
 - Alerting and operational ownership need final production handoff.
 - SalesJack file-size limits and the exact acknowledgement/error status schema remain to be confirmed.
 - Azure host-key rotation must be handled using explicit Microsoft-published East US fingerprints.
