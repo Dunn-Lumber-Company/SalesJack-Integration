@@ -2,7 +2,7 @@
 
 Nightly export of approved Epicor BisTrack data from Dunn Lumber to SalesJack through Azure Blob Storage SFTP.
 
-The integration extracts CSV files on the SQL Server, validates them in PowerShell, publishes completed files to a dated SFTP directory, holds local evidence pending SalesJack acknowledgement, and retains acknowledged package evidence.
+The integration extracts CSV files on the SQL Server, validates them in PowerShell, publishes completed files to a dated SFTP directory, and retains local package evidence for resend or audit.
 
 ## Current status
 
@@ -24,7 +24,7 @@ Validated as of September 2026:
 - Production catch-up package `/2026-09-08` was delivered with 27 CSV files, 27 HASH files, and one folder-level marker.
 - Nightly completion is signaled by one zero-byte `/YYYY-MM-DD/.status/.DONE` marker.
 - Generated CSVs are moved into isolated package folders. The root `Data` folder should not retain loose nightly CSV copies.
-- Published packages are held in `Data\PendingAck` until SalesJack acknowledgement, then moved to `Data\Archive`.
+- Published packages are moved to `Data\Archive` after successful SFTP publication.
 
 ## Architecture
 
@@ -37,7 +37,7 @@ flowchart TD
     E --> F["SalesJack ingestion and status"]
 ```
 
-SQL performs extraction and CSV generation. PowerShell owns orchestration, validation, SFTP publication, logging, locking, pending-acknowledgement evidence handling, and local archive retention.
+SQL performs extraction and CSV generation. PowerShell owns orchestration, validation, SFTP publication, logging, locking, local archive evidence, and retention.
 
 ## Environments
 
@@ -178,7 +178,6 @@ C:\Scripts\SalesJack\
   SalesJackDataExport.ps1
   SalesJackDataExport-Production.ps1
   Data\
-    PendingAck\
     Archive\
   Logs\
   ssh\
@@ -210,7 +209,7 @@ The Database Engine account requires Modify on `Data` because SQL Server creates
 The production-only export script is `src/powershell/SalesJackDataExport-Production.ps1`.
 It runs only on `AZ-SQLW22-01`, targets `btprod`, calls `dbo.1782SalesJackDataExport`, and is used by the package builder.
 
-The production nightly runner is `src/powershell/Invoke-SalesJackProductionNightlyRun.ps1`. It builds one isolated package, publishes it to SFTP, moves the local package folder to `Data\PendingAck`, and applies retention only to acknowledged one-day nightly folders in `Data\Archive`. See [the production nightly runbook](docs/PRODUCTION_NIGHTLY_RUN.md).
+The production nightly runner is `src/powershell/Invoke-SalesJackProductionNightlyRun.ps1`. It builds one isolated package, publishes it to SFTP, moves the local package folder to `Data\Archive`, and applies retention only to one-day nightly folders. See [the production nightly runbook](docs/PRODUCTION_NIGHTLY_RUN.md).
 
 ## PowerShell execution
 
@@ -300,12 +299,11 @@ Required publication order:
 7. Confirm that no payload `.part` files remain.
 8. Write one zero-byte `/YYYY-MM-DD/.status/.DONE` marker.
 9. Poll or retrieve the nightly result from the dated `.status` directory.
-10. Move the local package folder to `Data\PendingAck` after successful publication.
-11. Move the package from `PendingAck` to `Archive` only after SalesJack returns a successful acknowledgement.
+10. Move the local package folder to `Data\Archive` after successful publication. The archive is the resend and audit source.
 
 The folder-level `.DONE` marker is authoritative. Per-file `.csv.DONE` markers are not generated.
 
-Local package folders are operational evidence. Files in `PendingAck` are not subject to retention cleanup. Acknowledged one-day nightly folders in `Archive` are retained for 15 days by default. Manual catch-up and backfill evidence folders are not automatically deleted.
+Local package folders are operational evidence. One-day nightly folders in `Archive` are retained for 15 days by default. Manual catch-up and backfill evidence folders are not automatically deleted.
 
 ## SFTP security
 
@@ -347,18 +345,16 @@ The production release is active enough for scheduled nightly operation after th
 
 1. Keep `C:\Scripts\SalesJack\Data` clear of loose manual CSV files.
 2. Let the nightly runner create isolated `ProductionPackage_*` staging folders.
-3. Treat SFTP publication success as delivery only.
-4. Keep published packages in `Data\PendingAck` until SalesJack acknowledgement.
-5. Move acknowledged packages to `Data\Archive`.
-6. Retention deletes only acknowledged one-day nightly folders in `Archive` after the configured retention window.
-7. Retain manual catch-up and backfill evidence until SalesJack validation and internal audit needs are complete.
+3. Treat SFTP publication success as the local archive point.
+4. Keep published packages in `Data\Archive` for resend and audit.
+5. Retention deletes only one-day nightly folders in `Archive` after the configured retention window.
+6. Retain manual catch-up and backfill evidence until SalesJack validation and internal audit needs are complete.
 
 Rollback consists of disabling the SQL Agent jobs, removing the deployed PowerShell release, and dropping only the SalesJack-specific production objects and approved custom indexes.
 
 ## Known implementation gaps
 
-- Automated SalesJack `.ack` and `.error` polling is not implemented.
-- Manual movement from `PendingAck` to `Archive` is required after acknowledgement.
+- Automated SalesJack `.ack` and `.error` polling is not implemented. Current operation archives after successful SFTP publication because SalesJack is not expected to provide machine-readable acknowledgement files.
 - Alerting and operational ownership need final production handoff.
 - SalesJack file-size limits and the exact acknowledgement/error status schema remain to be confirmed.
 - Azure host-key rotation must be handled using explicit Microsoft-published East US fingerprints.
