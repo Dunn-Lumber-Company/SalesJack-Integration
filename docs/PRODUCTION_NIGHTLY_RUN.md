@@ -36,7 +36,7 @@ During package creation, generated CSV files are moved into the isolated staging
 
 After a successful publication, the local staging folder is moved to `C:\Scripts\SalesJack\Data\PendingAck`. This keeps the working Data folder clean without starting retention before SalesJack confirms ingestion.
 
-Move a package from `PendingAck` to `C:\Scripts\SalesJack\Data\Archive` only after a successful SalesJack acknowledgement. Routine one-day nightly package folders in Archive are retained for 15 days by default. Manual catch-up and backfill evidence folders are archived but are not removed by the automatic retention cleanup. Failed publications leave the staging folder in place for investigation.
+Move a package from `PendingAck` to `C:\Scripts\SalesJack\Data\Archive` only after SalesJack confirms successful ingestion. Until SalesJack provides a machine-readable status file, email or ticket confirmation is the acknowledgement source. Routine one-day nightly package folders in Archive are retained for 15 days by default. Manual catch-up and backfill evidence folders are archived but are not removed by the automatic retention cleanup. Failed publications leave the staging folder in place for investigation.
 
 ## Catch-Up Run
 
@@ -80,3 +80,15 @@ Packages in `PendingAck` are never removed by retention cleanup. Manual catch-up
 ## Operating Rule
 
 Do not publish two packages to the same remote dated folder. The package builder serializes access to the shared Data folder during package discovery. The nightly runner serializes publication by remote date using a local lock file. The publisher also refuses to publish if payload files, `.part` files, or `/.status/.DONE` already exist.
+
+## Manual Acknowledgement Archive
+
+Until SalesJack provides `.ack` or `.error` files, archive confirmed packages manually after email or ticket confirmation.
+
+```powershell
+& 'C:\Scripts\SalesJack\Move-SalesJackAcknowledgedPackage.ps1' `
+    -PackageName 'ProductionPackage_Daily_YYYYMMDD_YYYYMMDD_YYYYMMDDTHHMMSSZ' `
+    -SalesJackConfirmed
+```
+
+The script refuses to archive unless `-SalesJackConfirmed` is supplied. It also validates that the pending package contains CSV files and the matching number of HASH files.
