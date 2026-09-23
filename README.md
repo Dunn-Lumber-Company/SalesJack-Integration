@@ -135,7 +135,7 @@ SalesJack must stage both files, validate them, remove the target invoice range 
 
 `OrderHeader` is exported as a nightly full replacement because BisTrack can change `OrderHeader.InvoiceID` without updating `OrderHeader.DateTimeLastModified`.
 
-`OrderLine` and `OrderLinePriceInfo` remain one atomic modified child package selected by the parent header modification timestamp.
+`OrderLine` and `OrderLinePriceInfo` remain one atomic modified child package selected by the parent header modification timestamp. When the full snapshot is excluded, the modified package also includes a range-scoped `OrderHeader` manifest so SalesJack receives the selected parent keys even when an order has no remaining child rows.
 
 | Dataset | Primary key | Selection |
 |---|---|---|
@@ -143,7 +143,7 @@ SalesJack must stage both files, validate them, remove the target invoice range 
 | OrderLine | `OrderLineID` | All lines belonging to orders where `OrderHeader.DateTimeLastModified >= RangeStart AND OrderHeader.DateTimeLastModified < RangeEndExclusive` |
 | OrderLinePriceInfo | `OrderLineID` | All price rows belonging to selected order lines |
 
-SalesJack replaces the full OrderHeader dataset nightly. For child rows, SalesJack replaces all OrderLine and OrderLinePriceInfo rows for the staged modified orders so removed or changed lines do not remain downstream.
+SalesJack replaces the full OrderHeader dataset nightly. For child rows, SalesJack replaces all OrderLine and OrderLinePriceInfo rows for the staged modified orders so removed or changed lines do not remain downstream. In child-only sends, the `OrderHeader_MODIFIED` file is a parent-key manifest for deletion scope, not the authoritative header dataset.
 
 ### SalesAnalysis3 range replacement
 
@@ -359,6 +359,7 @@ Rollback consists of disabling the SQL Agent jobs, removing the deployed PowerSh
 
 - Automated SalesJack `.ack` and `.error` polling is not implemented. Current operation archives after successful SFTP publication because SalesJack is not expected to provide machine-readable acknowledgement files.
 - OrderHeader is now a full replacement because InvoiceID can change without DateTimeLastModified changing.
+- Child-only order packages retain a range-scoped OrderHeader manifest so SalesJack can delete stale child rows when a selected order has no remaining lines.
 - Alerting and operational ownership need final production handoff.
 - SalesJack file-size limits and the exact acknowledgement/error status schema remain to be confirmed.
 - Azure host-key rotation must be handled using explicit Microsoft-published East US fingerprints.
