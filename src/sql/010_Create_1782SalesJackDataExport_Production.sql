@@ -1040,7 +1040,7 @@ BEGIN
                         COALESCE(CONVERT(nvarchar(33), oh.DateTimeLastModified, 126), N''), N',',
                         COALESCE(CONVERT(nvarchar(33), oh.DateTimeApproved, 126), N''), N',',
                         COALESCE(CONVERT(nvarchar(33), oh.DateTimeQuoteAccepted, 126), N''), N',',
-                        COALESCE(CONVERT(nvarchar(33), oh.DateTimeQuoteRejected, 126), N',',
+                        COALESCE(CONVERT(nvarchar(33), oh.DateTimeQuoteRejected, 126), N''), N',',
                         dbo.[1782SalesJackCsvText](CONVERT(nvarchar(max), oh.Notes)), N',',
                         CONVERT(nvarchar(5), oh.Deleted)
                     )
