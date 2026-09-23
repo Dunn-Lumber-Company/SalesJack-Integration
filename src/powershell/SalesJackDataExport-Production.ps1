@@ -15,6 +15,7 @@ param
         'Department',
         'InvoicePackage',
         'Job',
+        'OrderHeader',
         'OrderPackage',
         'OrderStatus',
         'Per',
@@ -59,7 +60,7 @@ $CurrentDate = Get-Date
       - SFTP publication and archiving are blocked
       - Phase 1 through Phase 4 FULL_REPLACE datasets
       - Phase 5 InvoiceHeader/InvoiceLine RANGE_REPLACE package
-      - Phase 6 OrderHeader/OrderLine/OrderLinePriceInfo BUNDLE_REPLACE package
+      - Phase 6 OrderHeader FULL_REPLACE and OrderLine/OrderLinePriceInfo BUNDLE_REPLACE package
       - Phase 7 SalesAnalysis3 RANGE_REPLACE dataset
       - Streaming local validation enabled
       - SFTP and archiving blocked until the next production release gate is approved
@@ -79,6 +80,7 @@ $CurrentDate = Get-Date
       2026-08-25  Add RSA SFTP, SHA-256 hash files, and one folder-level completion marker.
       2026-09-02  Add production-only local validation runner and SFTP release gate.
       2026-09-03  Open production local validation from Job-only to the approved export set.
+      2026-09-23  Export OrderHeader as FULL_REPLACE because InvoiceID can change without DateTimeLastModified changing.
 #>
 
 # -----------------------------------------------------------------------------
@@ -542,76 +544,25 @@ function Test-OrderPackageRelationship
         [datetime]$PackageRangeEndExclusive
     )
 
-    $headerFile = @($Files | Where-Object Name -like 'OrderHeader_*.csv')
     $lineFile = @($Files | Where-Object Name -like 'OrderLine_*.csv')
     $priceFile = @($Files | Where-Object Name -like 'OrderLinePriceInfo_*.csv')
 
-    if ($headerFile.Count -ne 1 -or $lineFile.Count -ne 1 -or $priceFile.Count -ne 1)
+    if ($lineFile.Count -ne 1 -or $priceFile.Count -ne 1)
     {
-        throw 'OrderPackage relationship validation requires one file for each of its three datasets.'
+        throw 'OrderPackage relationship validation requires one OrderLine file and one OrderLinePriceInfo file.'
     }
 
     Add-Type -AssemblyName Microsoft.VisualBasic
 
-    $orderIDs = New-Object 'System.Collections.Generic.HashSet[string]'
     $orderLineIDs = New-Object 'System.Collections.Generic.HashSet[string]'
-    $headerParser = $null
     $lineParser = $null
     $priceParser = $null
-    $headerCount = [long]0
     $lineCount = [long]0
     $priceCount = [long]0
-    $orphanLineCount = [long]0
     $orphanPriceCount = [long]0
 
     try
     {
-        $headerParser = [Microsoft.VisualBasic.FileIO.TextFieldParser]::new(
-            $headerFile[0].FullName,
-            [System.Text.Encoding]::UTF8
-        )
-        $headerParser.TextFieldType = [Microsoft.VisualBasic.FileIO.FieldType]::Delimited
-        $headerParser.SetDelimiters(',')
-        $headerParser.HasFieldsEnclosedInQuotes = $true
-        $headerParser.TrimWhiteSpace = $false
-
-        [string[]]$headerColumns = $headerParser.ReadFields()
-        $headerOrderIDIndex = [Array]::IndexOf($headerColumns, 'OrderID')
-        $modifiedIndex = [Array]::IndexOf($headerColumns, 'DateTimeLastModified')
-
-        if ($headerOrderIDIndex -lt 0 -or $modifiedIndex -lt 0)
-        {
-            throw 'OrderHeader package file is missing OrderID or DateTimeLastModified.'
-        }
-
-        while (-not $headerParser.EndOfData)
-        {
-            [string[]]$fields = $headerParser.ReadFields()
-            $headerCount++
-
-            $orderID = [string]$fields[$headerOrderIDIndex]
-            $modifiedText = [string]$fields[$modifiedIndex]
-            $modifiedDate = [datetime]::MinValue
-
-            if (-not [datetime]::TryParse(
-                $modifiedText,
-                [System.Globalization.CultureInfo]::InvariantCulture,
-                [System.Globalization.DateTimeStyles]::None,
-                [ref]$modifiedDate
-            ))
-            {
-                throw "OrderHeader row $headerCount contains invalid DateTimeLastModified '$modifiedText'."
-            }
-
-            if ($modifiedDate -lt $PackageRangeStart.Date -or
-                $modifiedDate -ge $PackageRangeEndExclusive.Date)
-            {
-                throw "OrderHeader row $headerCount falls outside the declared modified range."
-            }
-
-            [void]$orderIDs.Add($orderID)
-        }
-
         $lineParser = [Microsoft.VisualBasic.FileIO.TextFieldParser]::new(
             $lineFile[0].FullName,
             [System.Text.Encoding]::UTF8
@@ -635,15 +586,7 @@ function Test-OrderPackageRelationship
             [string[]]$fields = $lineParser.ReadFields()
             $lineCount++
 
-            $orderID = [string]$fields[$lineOrderIDIndex]
-            $orderLineID = [string]$fields[$lineOrderLineIDIndex]
-
-            if (-not $orderIDs.Contains($orderID))
-            {
-                $orphanLineCount++
-            }
-
-            [void]$orderLineIDs.Add($orderLineID)
+            [void]$orderLineIDs.Add([string]$fields[$lineOrderLineIDIndex])
         }
 
         $priceParser = [Microsoft.VisualBasic.FileIO.TextFieldParser]::new(
@@ -676,7 +619,7 @@ function Test-OrderPackageRelationship
     }
     finally
     {
-        foreach ($parser in @($headerParser, $lineParser, $priceParser))
+        foreach ($parser in @($lineParser, $priceParser))
         {
             if ($null -ne $parser)
             {
@@ -685,16 +628,16 @@ function Test-OrderPackageRelationship
         }
     }
 
-    if ($orphanLineCount -gt 0 -or $orphanPriceCount -gt 0)
+    if ($orphanPriceCount -gt 0)
     {
-        throw "OrderPackage relationship failure: orphan lines=$orphanLineCount; orphan price rows=$orphanPriceCount."
+        throw "OrderPackage relationship failure: orphan price rows=$orphanPriceCount."
     }
 
     $linesWithoutPrice = $lineCount - $priceCount
 
     Write-Log -Level INFO -Message (
-        "Validated OrderPackage relationship: headers=$headerCount; lines=$lineCount; price rows=$priceCount; " +
-        "orphan lines=0; orphan price rows=0; lines without price rows=$linesWithoutPrice."
+        "Validated OrderPackage relationship: lines=$lineCount; price rows=$priceCount; " +
+        "orphan price rows=0; lines without price rows=$linesWithoutPrice."
     )
 }
 
@@ -1141,7 +1084,7 @@ try
     {
         $returnedDatasets = @($exportResults | ForEach-Object { [string]$_.DatasetName })
 
-        foreach ($requiredDataset in @('OrderHeader', 'OrderLine', 'OrderLinePriceInfo'))
+        foreach ($requiredDataset in @('OrderLine', 'OrderLinePriceInfo'))
         {
             if ($requiredDataset -notin $returnedDatasets)
             {
@@ -1149,9 +1092,9 @@ try
             }
         }
 
-        if ($exportResults.Count -ne 3)
+        if ($exportResults.Count -ne 2)
         {
-            throw "OrderPackage returned $($exportResults.Count) files; expected exactly 3."
+            throw "OrderPackage returned $($exportResults.Count) files; expected exactly 2."
         }
     }
 
