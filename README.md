@@ -105,6 +105,7 @@ SalesJack stages each file and replaces the complete target dataset. A valid hea
 | Department | `DepartmentID` |
 | Job | `JobID` |
 | OrderStatus | `OrderStatusID` |
+| OrderHeader | `OrderID` |
 | Per | `PerID` |
 | Product | `ProductID` |
 | ProductGroup | `ProductGroupID` |
@@ -130,17 +131,19 @@ SalesJack stages each file and replaces the complete target dataset. A valid hea
 
 SalesJack must stage both files, validate them, remove the target invoice range and related lines, insert the complete staged package, and commit once. If either file fails, neither file is applied.
 
-### Order bundle replacement
+### Order child bundle replacement
 
-`OrderHeader`, `OrderLine`, and `OrderLinePriceInfo` are one atomic package selected by the header modification timestamp.
+`OrderHeader` is exported as a nightly full replacement because BisTrack can change `OrderHeader.InvoiceID` without updating `OrderHeader.DateTimeLastModified`.
+
+`OrderLine` and `OrderLinePriceInfo` remain one atomic modified child package selected by the parent header modification timestamp.
 
 | Dataset | Primary key | Selection |
 |---|---|---|
-| OrderHeader | `OrderID` | `DateTimeLastModified >= RangeStart AND DateTimeLastModified < RangeEndExclusive` |
-| OrderLine | `OrderLineID` | All lines belonging to selected orders |
+| OrderHeader | `OrderID` | Full replacement from the current source table |
+| OrderLine | `OrderLineID` | All lines belonging to orders where `OrderHeader.DateTimeLastModified >= RangeStart AND OrderHeader.DateTimeLastModified < RangeEndExclusive` |
 | OrderLinePriceInfo | `OrderLineID` | All price rows belonging to selected order lines |
 
-BisTrack testing confirmed that line changes update `OrderHeader.DateTimeLastModified`. SalesJack replaces all child rows for the staged orders so removed or changed lines do not remain downstream.
+SalesJack replaces the full OrderHeader dataset nightly. For child rows, SalesJack replaces all OrderLine and OrderLinePriceInfo rows for the staged modified orders so removed or changed lines do not remain downstream.
 
 ### SalesAnalysis3 range replacement
 
@@ -355,6 +358,7 @@ Rollback consists of disabling the SQL Agent jobs, removing the deployed PowerSh
 ## Known implementation gaps
 
 - Automated SalesJack `.ack` and `.error` polling is not implemented. Current operation archives after successful SFTP publication because SalesJack is not expected to provide machine-readable acknowledgement files.
+- OrderHeader is now a full replacement because InvoiceID can change without DateTimeLastModified changing.
 - Alerting and operational ownership need final production handoff.
 - SalesJack file-size limits and the exact acknowledgement/error status schema remain to be confirmed.
 - Azure host-key rotation must be handled using explicit Microsoft-published East US fingerprints.

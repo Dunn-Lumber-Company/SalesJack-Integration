@@ -44,9 +44,9 @@ trap
     Builds one isolated production SalesJack package.
 
     Package contents:
-      - Optional current FULL snapshot files from -ExportData ALL.
+      - Optional current FULL snapshot files from -ExportData ALL, including OrderHeader.
       - One InvoicePackage range.
-      - One OrderPackage modified range.
+      - One OrderPackage modified child range containing OrderLine and OrderLinePriceInfo.
       - One SalesAnalysis3 range.
 
     This script generates and stages CSV files only. It does not create HASH
@@ -89,7 +89,7 @@ catch [System.IO.IOException]
 
 if ($null -eq $ExpectedCsvCount)
 {
-    $ExpectedCsvCount = if ($IncludeFullSnapshot.IsPresent) { 27 } else { 6 }
+    $ExpectedCsvCount = if ($IncludeFullSnapshot.IsPresent) { 27 } else { 5 }
 }
 
 $generatedUtc = [datetime]::UtcNow.ToString('yyyyMMddTHHmmssZ')
@@ -179,12 +179,12 @@ function Move-ToProductionPackage
 
 if ($IncludeFullSnapshot.IsPresent)
 {
-    $fullFiles = @(Invoke-ProductionExport -Dataset 'ALL' -ExpectedGeneratedCsvCount 21)
+    $fullFiles = @(Invoke-ProductionExport -Dataset 'ALL' -ExpectedGeneratedCsvCount 22)
     Move-ToProductionPackage -Files $fullFiles
 }
 
 $invoiceFiles = @(Invoke-ProductionExport -Dataset 'InvoicePackage' -PackageRangeStart $RangeStart -PackageRangeEndExclusive $RangeEndExclusive -ExpectedGeneratedCsvCount 2)
-$orderFiles = @(Invoke-ProductionExport -Dataset 'OrderPackage' -PackageRangeStart $RangeStart -PackageRangeEndExclusive $RangeEndExclusive -ExpectedGeneratedCsvCount 3)
+$orderFiles = @(Invoke-ProductionExport -Dataset 'OrderPackage' -PackageRangeStart $RangeStart -PackageRangeEndExclusive $RangeEndExclusive -ExpectedGeneratedCsvCount 2)
 $salesAnalysisFiles = @(Invoke-ProductionExport -Dataset 'SalesAnalysis3' -PackageRangeStart $RangeStart -PackageRangeEndExclusive $RangeEndExclusive -ExpectedGeneratedCsvCount 1)
 
 Move-ToProductionPackage -Files (@($invoiceFiles) + @($orderFiles) + @($salesAnalysisFiles))
