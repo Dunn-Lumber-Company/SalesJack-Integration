@@ -22,15 +22,18 @@ A job that starts on `2026-09-09` publishes to `/2026-09-09` and includes transa
 
 The default nightly package includes:
 
-- 21 current FULL snapshot CSV files
+- 22 current FULL snapshot CSV files, including OrderHeader
 - 2 InvoicePackage CSV files for the date range
-- 3 OrderPackage CSV files for the modified range
+- 2 OrderPackage child CSV files for the modified range
 - 1 SalesAnalysis3 CSV file for the date range
 - 27 CSV files total
 - 27 `.HASH` files
 - 1 folder-level `/.status/.DONE` marker
 
 No per-file `.DONE` files are produced.
+
+OrderHeader is included in the FULL snapshot set because BisTrack can change `OrderHeader.InvoiceID` without changing `OrderHeader.DateTimeLastModified`. OrderLine and OrderLinePriceInfo remain selected from parent `OrderHeader.DateTimeLastModified`.
+
 
 During package creation, generated CSV files are moved into the isolated staging folder. The root `C:\Scripts\SalesJack\Data` folder should not retain loose nightly CSV copies after a successful run.
 
