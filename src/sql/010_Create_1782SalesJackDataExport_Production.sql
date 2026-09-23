@@ -48,8 +48,10 @@ GO
       InvoiceHeader and InvoiceLine for an explicit InvoiceDate range
 
     Phase 6 package:
-      Complete OrderHeader, OrderLine, and OrderLinePriceInfo bundles selected
-      by an explicit OrderHeader.DateTimeLastModified range
+      OrderHeader is exported nightly as a complete replacement because
+      InvoiceID can change without DateTimeLastModified changing. OrderLine
+      and OrderLinePriceInfo remain selected by an explicit parent
+      OrderHeader.DateTimeLastModified range
 
     Phase 7 dataset:
       Complete SalesAnalysis3 rows for an explicit DocumentDate range.
@@ -109,6 +111,7 @@ BEGIN
         'Users',
         'Product',
         'PurchaseOrderHeader',
+        'OrderHeader',
         'InvoicePackage',
         'OrderPackage',
         'SalesAnalysis3'
@@ -910,27 +913,15 @@ BEGIN
         END;
 
         /* ------------------------------------------------------------
-           Phase 6: OrderHeader, OrderLine, and OrderLinePriceInfo
-           BUNDLE_REPLACE package.
+           OrderHeader FULL_REPLACE
 
-           The range selects headers. Every child row for those OrderIDs is
-           exported so SalesJack can replace each complete order bundle.
-           OrderLine.RequiresStock is emitted as a NULL placeholder because
-           it is unavailable in Dunn's BisTrack schema.
+           InvoiceID on OrderHeader can change without DateTimeLastModified
+           changing. Export the full header table nightly so SalesJack receives
+           current invoicing state even when BisTrack does not advance the
+           modified timestamp.
            ------------------------------------------------------------ */
-        IF @ExportData = 'OrderPackage'
+        IF @ExportData IN ('ALL', 'OrderHeader')
         BEGIN
-            DROP TABLE IF EXISTS #SelectedOrders;
-
-            SELECT oh.OrderID
-            INTO #SelectedOrders
-            FROM dbo.OrderHeader AS oh
-            WHERE oh.DateTimeLastModified >= @RangeStart
-              AND oh.DateTimeLastModified <  @RangeEndExclusive;
-
-            CREATE UNIQUE CLUSTERED INDEX CX_SelectedOrders
-                ON #SelectedOrders (OrderID);
-
             /* OrderHeader */
             TRUNCATE TABLE ##SalesJack1782ExportLines;
 
@@ -973,17 +964,39 @@ BEGIN
                     dbo.[1782SalesJackCsvText](CONVERT(nvarchar(max), oh.Notes)), N',',
                     CONVERT(nvarchar(5), oh.Deleted)
                 )
-            FROM dbo.OrderHeader AS oh
-            INNER JOIN #SelectedOrders AS selected
-                ON selected.OrderID = oh.OrderID;
+            FROM dbo.OrderHeader AS oh;
 
             EXEC dbo.[1782SalesJackWriteCsv]
                 @DatasetName = N'OrderHeader',
                 @RunTimestamp = @RunTimestamp,
                 @HeaderLine = 'OrderID,OrderNumber,OrderType,OrderStatus,CustomerID,BranchID,SalesRepID,UserID,ContactID,ContactName,ContactNumber,ContactEmailAddress,SaleType,InvoiceID,Invoiced,TotalSellPrice,TotalMargin,DateRequired,DeliveryDate,DeliveryAddress,DeliveryAddressLine1,DeliveryAddressLine2,DeliveryAddressLine3,DeliveryCity,DeliveryCounty,DeliveryPostCode,DateTimeCreated,DateTimeLastModified,DateTimeApproved,DateTimeQuoteAccepted,DateTimeQuoteRejected,Notes,Deleted',
-                @ExportMode = 'BUNDLE_REPLACE',
-                @PrimaryKeyColumns = 'OrderID',
-                @FileQualifier = @RangeQualifier;
+                @ExportMode = 'FULL_REPLACE',
+                @PrimaryKeyColumns = 'OrderID';
+
+        END;
+
+        /* ------------------------------------------------------------
+           Phase 6: OrderLine and OrderLinePriceInfo BUNDLE_REPLACE package.
+
+           The range selects parent headers by DateTimeLastModified. Every
+           child row for those OrderIDs is exported so SalesJack can replace
+           child rows for the modified order bundle. OrderHeader itself is
+           exported separately as a full replacement.
+           OrderLine.RequiresStock is emitted as a NULL placeholder because
+           it is unavailable in Dunn's BisTrack schema.
+           ------------------------------------------------------------ */
+        IF @ExportData = 'OrderPackage'
+        BEGIN
+            DROP TABLE IF EXISTS #SelectedOrders;
+
+            SELECT oh.OrderID
+            INTO #SelectedOrders
+            FROM dbo.OrderHeader AS oh
+            WHERE oh.DateTimeLastModified >= @RangeStart
+              AND oh.DateTimeLastModified <  @RangeEndExclusive;
+
+            CREATE UNIQUE CLUSTERED INDEX CX_SelectedOrders
+                ON #SelectedOrders (OrderID);
 
             /* OrderLine */
             TRUNCATE TABLE ##SalesJack1782ExportLines;
