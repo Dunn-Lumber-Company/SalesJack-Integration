@@ -17,6 +17,7 @@ param
         'Job',
         'OrderHeader',
         'OrderPackage',
+        'OrderChildPackage',
         'OrderStatus',
         'Per',
         'Product',
@@ -60,7 +61,7 @@ $CurrentDate = Get-Date
       - SFTP publication and archiving are blocked
       - Phase 1 through Phase 4 FULL_REPLACE datasets
       - Phase 5 InvoiceHeader/InvoiceLine RANGE_REPLACE package
-      - Phase 6 OrderHeader FULL_REPLACE and OrderLine/OrderLinePriceInfo BUNDLE_REPLACE package
+      - Phase 6 OrderHeader FULL_REPLACE, OrderPackage manifest bundle, and OrderChildPackage child bundle
       - Phase 7 SalesAnalysis3 RANGE_REPLACE dataset
       - Streaming local validation enabled
       - SFTP and archiving blocked until the next production release gate is approved
@@ -81,6 +82,7 @@ $CurrentDate = Get-Date
       2026-09-02  Add production-only local validation runner and SFTP release gate.
       2026-09-03  Open production local validation from Job-only to the approved export set.
       2026-09-23  Export OrderHeader as FULL_REPLACE because InvoiceID can change without DateTimeLastModified changing.
+      2026-09-23  Add OrderChildPackage so child-only nightly packages keep 27 files while OrderPackage retains parent deletion keys.
 #>
 
 # -----------------------------------------------------------------------------
@@ -537,15 +539,22 @@ function Test-OrderPackageRelationship
         [Parameter(Mandatory = $true)]
         [System.IO.FileInfo[]]$Files,
 
-        [Parameter(Mandatory = $true)]
-        [datetime]$PackageRangeStart,
-
-        [Parameter(Mandatory = $true)]
-        [datetime]$PackageRangeEndExclusive
+        [switch]$RequireHeaderManifest
     )
 
+    $headerFile = @($Files | Where-Object Name -like 'OrderHeader_*.csv')
     $lineFile = @($Files | Where-Object Name -like 'OrderLine_*.csv')
     $priceFile = @($Files | Where-Object Name -like 'OrderLinePriceInfo_*.csv')
+
+    if ($RequireHeaderManifest.IsPresent -and $headerFile.Count -ne 1)
+    {
+        throw 'OrderPackage relationship validation requires one OrderHeader manifest file.'
+    }
+
+    if (-not $RequireHeaderManifest.IsPresent -and $headerFile.Count -ne 0)
+    {
+        throw 'OrderChildPackage relationship validation does not expect an OrderHeader file.'
+    }
 
     if ($lineFile.Count -ne 1 -or $priceFile.Count -ne 1)
     {
@@ -554,15 +563,46 @@ function Test-OrderPackageRelationship
 
     Add-Type -AssemblyName Microsoft.VisualBasic
 
+    $orderIDs = New-Object 'System.Collections.Generic.HashSet[string]'
     $orderLineIDs = New-Object 'System.Collections.Generic.HashSet[string]'
+    $headerParser = $null
     $lineParser = $null
     $priceParser = $null
+    $headerCount = [long]0
     $lineCount = [long]0
     $priceCount = [long]0
+    $orphanLineCount = [long]0
     $orphanPriceCount = [long]0
 
     try
     {
+        if ($RequireHeaderManifest.IsPresent)
+        {
+            $headerParser = [Microsoft.VisualBasic.FileIO.TextFieldParser]::new(
+                $headerFile[0].FullName,
+                [System.Text.Encoding]::UTF8
+            )
+            $headerParser.TextFieldType = [Microsoft.VisualBasic.FileIO.FieldType]::Delimited
+            $headerParser.SetDelimiters(',')
+            $headerParser.HasFieldsEnclosedInQuotes = $true
+            $headerParser.TrimWhiteSpace = $false
+
+            [string[]]$headerColumns = $headerParser.ReadFields()
+            $headerOrderIDIndex = [Array]::IndexOf($headerColumns, 'OrderID')
+
+            if ($headerOrderIDIndex -lt 0)
+            {
+                throw 'OrderHeader manifest file is missing OrderID.'
+            }
+
+            while (-not $headerParser.EndOfData)
+            {
+                [string[]]$fields = $headerParser.ReadFields()
+                $headerCount++
+                [void]$orderIDs.Add([string]$fields[$headerOrderIDIndex])
+            }
+        }
+
         $lineParser = [Microsoft.VisualBasic.FileIO.TextFieldParser]::new(
             $lineFile[0].FullName,
             [System.Text.Encoding]::UTF8
@@ -586,7 +626,15 @@ function Test-OrderPackageRelationship
             [string[]]$fields = $lineParser.ReadFields()
             $lineCount++
 
-            [void]$orderLineIDs.Add([string]$fields[$lineOrderLineIDIndex])
+            $orderID = [string]$fields[$lineOrderIDIndex]
+            $orderLineID = [string]$fields[$lineOrderLineIDIndex]
+
+            if ($RequireHeaderManifest.IsPresent -and -not $orderIDs.Contains($orderID))
+            {
+                $orphanLineCount++
+            }
+
+            [void]$orderLineIDs.Add($orderLineID)
         }
 
         $priceParser = [Microsoft.VisualBasic.FileIO.TextFieldParser]::new(
@@ -619,7 +667,7 @@ function Test-OrderPackageRelationship
     }
     finally
     {
-        foreach ($parser in @($lineParser, $priceParser))
+        foreach ($parser in @($headerParser, $lineParser, $priceParser))
         {
             if ($null -ne $parser)
             {
@@ -628,16 +676,16 @@ function Test-OrderPackageRelationship
         }
     }
 
-    if ($orphanPriceCount -gt 0)
+    if ($orphanLineCount -gt 0 -or $orphanPriceCount -gt 0)
     {
-        throw "OrderPackage relationship failure: orphan price rows=$orphanPriceCount."
+        throw "OrderPackage relationship failure: orphan lines=$orphanLineCount; orphan price rows=$orphanPriceCount."
     }
 
     $linesWithoutPrice = $lineCount - $priceCount
 
     Write-Log -Level INFO -Message (
-        "Validated OrderPackage relationship: lines=$lineCount; price rows=$priceCount; " +
-        "orphan price rows=0; lines without price rows=$linesWithoutPrice."
+        "Validated OrderPackage relationship: header manifest rows=$headerCount; lines=$lineCount; price rows=$priceCount; " +
+        "orphan lines=$orphanLineCount; orphan price rows=0; lines without price rows=$linesWithoutPrice."
     )
 }
 
@@ -1008,7 +1056,7 @@ try
     Assert-Directory -Path $LogFolder
     Assert-Directory -Path $SshFolder
 
-    $rangePackageNames = @('InvoicePackage', 'OrderPackage', 'SalesAnalysis3')
+    $rangePackageNames = @('InvoicePackage', 'OrderPackage', 'OrderChildPackage', 'SalesAnalysis3')
 
     if ($ExportData -in $rangePackageNames)
     {
@@ -1024,7 +1072,7 @@ try
     }
     elseif ($null -ne $RangeStart -or $null -ne $RangeEndExclusive)
     {
-        throw 'Range parameters are supported only with InvoicePackage, OrderPackage, or SalesAnalysis3.'
+        throw 'Range parameters are supported only with InvoicePackage, OrderPackage, OrderChildPackage, or SalesAnalysis3.'
     }
 
     try
@@ -1084,7 +1132,7 @@ try
     {
         $returnedDatasets = @($exportResults | ForEach-Object { [string]$_.DatasetName })
 
-        foreach ($requiredDataset in @('OrderLine', 'OrderLinePriceInfo'))
+        foreach ($requiredDataset in @('OrderHeader', 'OrderLine', 'OrderLinePriceInfo'))
         {
             if ($requiredDataset -notin $returnedDatasets)
             {
@@ -1092,9 +1140,27 @@ try
             }
         }
 
+        if ($exportResults.Count -ne 3)
+        {
+            throw "OrderPackage returned $($exportResults.Count) files; expected exactly 3."
+        }
+    }
+
+    if ($ExportData -eq 'OrderChildPackage')
+    {
+        $returnedDatasets = @($exportResults | ForEach-Object { [string]$_.DatasetName })
+
+        foreach ($requiredDataset in @('OrderLine', 'OrderLinePriceInfo'))
+        {
+            if ($requiredDataset -notin $returnedDatasets)
+            {
+                throw "OrderChildPackage did not return the required $requiredDataset file."
+            }
+        }
+
         if ($exportResults.Count -ne 2)
         {
-            throw "OrderPackage returned $($exportResults.Count) files; expected exactly 2."
+            throw "OrderChildPackage returned $($exportResults.Count) files; expected exactly 2."
         }
     }
 
@@ -1156,8 +1222,13 @@ try
     {
         Test-OrderPackageRelationship `
             -Files $validatedFiles.ToArray() `
-            -PackageRangeStart $RangeStart `
-            -PackageRangeEndExclusive $RangeEndExclusive
+            -RequireHeaderManifest
+    }
+
+    if ($ExportData -eq 'OrderChildPackage')
+    {
+        Test-OrderPackageRelationship `
+            -Files $validatedFiles.ToArray()
     }
 
     if ($ExportData -eq 'SalesAnalysis3')

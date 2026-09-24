@@ -32,7 +32,9 @@ The default nightly package includes:
 
 No per-file `.DONE` files are produced.
 
-OrderHeader is included in the FULL snapshot set because BisTrack can change `OrderHeader.InvoiceID` without changing `OrderHeader.DateTimeLastModified`. OrderLine and OrderLinePriceInfo remain selected from parent `OrderHeader.DateTimeLastModified`.
+OrderHeader is included in the FULL snapshot set because BisTrack can change `OrderHeader.InvoiceID` without changing `OrderHeader.DateTimeLastModified`. In the default nightly package, OrderLine and OrderLinePriceInfo remain selected from parent `OrderHeader.DateTimeLastModified`.
+
+When `-ExcludeFullSnapshot` is used, the order package includes a range-scoped `OrderHeader` manifest plus OrderLine and OrderLinePriceInfo. The manifest carries selected parent OrderIDs so SalesJack can clear stale child rows for orders that now have no remaining lines.
 
 
 During package creation, generated CSV files are moved into the isolated staging folder. The root `C:\Scripts\SalesJack\Data` folder should not retain loose nightly CSV copies after a successful run.

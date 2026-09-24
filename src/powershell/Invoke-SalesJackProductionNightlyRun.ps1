@@ -105,7 +105,7 @@ try
     }
 
     $packageName = 'Daily_{0}_{1}' -f $effectiveRangeStart.ToString('yyyyMMdd'), $effectiveRangeEndExclusive.ToString('yyyyMMdd')
-    $expectedCsvCount = if ($ExcludeFullSnapshot.IsPresent) { 5 } else { 27 }
+    $expectedCsvCount = if ($ExcludeFullSnapshot.IsPresent) { 6 } else { 27 }
 
     if ($ExcludeFullSnapshot.IsPresent)
     {

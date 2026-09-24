@@ -46,7 +46,7 @@ trap
     Package contents:
       - Optional current FULL snapshot files from -ExportData ALL, including OrderHeader.
       - One InvoicePackage range.
-      - One OrderPackage modified child range containing OrderLine and OrderLinePriceInfo.
+      - One modified order range. Default nightly uses OrderChildPackage because full OrderHeader is present. ExcludeFullSnapshot uses OrderPackage so selected parent keys are transmitted.
       - One SalesAnalysis3 range.
 
     This script generates and stages CSV files only. It does not create HASH
@@ -89,7 +89,7 @@ catch [System.IO.IOException]
 
 if ($null -eq $ExpectedCsvCount)
 {
-    $ExpectedCsvCount = if ($IncludeFullSnapshot.IsPresent) { 27 } else { 5 }
+    $ExpectedCsvCount = if ($IncludeFullSnapshot.IsPresent) { 27 } else { 6 }
 }
 
 $generatedUtc = [datetime]::UtcNow.ToString('yyyyMMddTHHmmssZ')
@@ -184,7 +184,15 @@ if ($IncludeFullSnapshot.IsPresent)
 }
 
 $invoiceFiles = @(Invoke-ProductionExport -Dataset 'InvoicePackage' -PackageRangeStart $RangeStart -PackageRangeEndExclusive $RangeEndExclusive -ExpectedGeneratedCsvCount 2)
-$orderFiles = @(Invoke-ProductionExport -Dataset 'OrderPackage' -PackageRangeStart $RangeStart -PackageRangeEndExclusive $RangeEndExclusive -ExpectedGeneratedCsvCount 2)
+$orderDataset = if ($IncludeFullSnapshot.IsPresent) { 'OrderChildPackage' } else { 'OrderPackage' }
+$orderExpectedGeneratedCsvCount = if ($IncludeFullSnapshot.IsPresent) { 2 } else { 3 }
+$orderFiles = @(
+    Invoke-ProductionExport `
+        -Dataset $orderDataset `
+        -PackageRangeStart $RangeStart `
+        -PackageRangeEndExclusive $RangeEndExclusive `
+        -ExpectedGeneratedCsvCount $orderExpectedGeneratedCsvCount
+)
 $salesAnalysisFiles = @(Invoke-ProductionExport -Dataset 'SalesAnalysis3' -PackageRangeStart $RangeStart -PackageRangeEndExclusive $RangeEndExclusive -ExpectedGeneratedCsvCount 1)
 
 Move-ToProductionPackage -Files (@($invoiceFiles) + @($orderFiles) + @($salesAnalysisFiles))

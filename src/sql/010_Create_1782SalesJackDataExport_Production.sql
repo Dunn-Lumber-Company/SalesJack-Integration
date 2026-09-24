@@ -114,6 +114,7 @@ BEGIN
         'OrderHeader',
         'InvoicePackage',
         'OrderPackage',
+        'OrderChildPackage',
         'SalesAnalysis3'
     )
     BEGIN
@@ -121,7 +122,7 @@ BEGIN
         RETURN;
     END;
 
-    IF @ExportData IN ('InvoicePackage', 'OrderPackage', 'SalesAnalysis3')
+    IF @ExportData IN ('InvoicePackage', 'OrderPackage', 'OrderChildPackage', 'SalesAnalysis3')
        AND
        (
            @RangeStart IS NULL
@@ -167,7 +168,7 @@ BEGIN
             + CONVERT(char(8), @RangeEndExclusive, 112);
     END;
 
-    IF @ExportData = 'OrderPackage'
+    IF @ExportData IN ('OrderPackage', 'OrderChildPackage')
     BEGIN
         SET @RangeQualifier =
               'MODIFIED_'
@@ -976,16 +977,17 @@ BEGIN
         END;
 
         /* ------------------------------------------------------------
-           Phase 6: OrderLine and OrderLinePriceInfo BUNDLE_REPLACE package.
+           Phase 6: OrderPackage and OrderChildPackage BUNDLE_REPLACE package.
 
-           The range selects parent headers by DateTimeLastModified. Every
-           child row for those OrderIDs is exported so SalesJack can replace
-           child rows for the modified order bundle. OrderHeader itself is
-           exported separately as a full replacement.
+           The range selects parent headers by DateTimeLastModified. OrderPackage
+           includes a range-scoped OrderHeader manifest so SalesJack can clear
+           stale child rows even when a selected order now has no child rows.
+           OrderChildPackage emits only child rows and is used by the normal
+           nightly package where the full OrderHeader file is already present.
            OrderLine.RequiresStock is emitted as a NULL placeholder because
            it is unavailable in Dunn's BisTrack schema.
            ------------------------------------------------------------ */
-        IF @ExportData = 'OrderPackage'
+        IF @ExportData IN ('OrderPackage', 'OrderChildPackage')
         BEGIN
             DROP TABLE IF EXISTS #SelectedOrders;
 
@@ -997,6 +999,63 @@ BEGIN
 
             CREATE UNIQUE CLUSTERED INDEX CX_SelectedOrders
                 ON #SelectedOrders (OrderID);
+
+            IF @ExportData = 'OrderPackage'
+            BEGIN
+                /* OrderHeader manifest */
+                TRUNCATE TABLE ##SalesJack1782ExportLines;
+
+                INSERT INTO ##SalesJack1782ExportLines (SortOrder, CsvLine)
+                SELECT
+                    ROW_NUMBER() OVER (ORDER BY oh.OrderID),
+                    CONCAT
+                    (
+                        CONVERT(nvarchar(30), oh.OrderID), N',',
+                        dbo.[1782SalesJackCsvText](CONVERT(nvarchar(100), oh.OrderNumber)), N',',
+                        COALESCE(CONVERT(nvarchar(30), oh.OrderType), N''), N',',
+                        COALESCE(CONVERT(nvarchar(30), oh.OrderStatus), N''), N',',
+                        COALESCE(CONVERT(nvarchar(30), oh.CustomerID), N''), N',',
+                        COALESCE(CONVERT(nvarchar(30), oh.BranchID), N''), N',',
+                        COALESCE(CONVERT(nvarchar(30), oh.SalesRepID), N''), N',',
+                        COALESCE(CONVERT(nvarchar(30), oh.UserID), N''), N',',
+                        COALESCE(CONVERT(nvarchar(30), oh.ContactID), N''), N',',
+                        dbo.[1782SalesJackCsvText](oh.ContactName), N',',
+                        dbo.[1782SalesJackCsvText](oh.ContactNumber), N',',
+                        dbo.[1782SalesJackCsvText](oh.ContactEmailAddress), N',',
+                        COALESCE(CONVERT(nvarchar(30), oh.SaleType), N''), N',',
+                        COALESCE(CONVERT(nvarchar(30), oh.InvoiceID), N''), N',',
+                        COALESCE(CONVERT(nvarchar(5), oh.Invoiced), N''), N',',
+                        COALESCE(CONVERT(nvarchar(60), oh.TotalSellPrice), N''), N',',
+                        COALESCE(CONVERT(nvarchar(60), oh.TotalMargin), N''), N',',
+                        COALESCE(CONVERT(nvarchar(33), oh.DateRequired, 126), N''), N',',
+                        COALESCE(CONVERT(nvarchar(33), oh.DeliveryDate, 126), N''), N',',
+                        dbo.[1782SalesJackCsvText](CONVERT(nvarchar(max), oh.DeliveryAddress)), N',',
+                        dbo.[1782SalesJackCsvText](oh.DeliveryAddressLine1), N',',
+                        dbo.[1782SalesJackCsvText](oh.DeliveryAddressLine2), N',',
+                        dbo.[1782SalesJackCsvText](oh.DeliveryAddressLine3), N',',
+                        dbo.[1782SalesJackCsvText](oh.DeliveryCity), N',',
+                        dbo.[1782SalesJackCsvText](oh.DeliveryCounty), N',',
+                        dbo.[1782SalesJackCsvText](oh.DeliveryPostCode), N',',
+                        COALESCE(CONVERT(nvarchar(33), oh.DateTimeCreated, 126), N''), N',',
+                        COALESCE(CONVERT(nvarchar(33), oh.DateTimeLastModified, 126), N''), N',',
+                        COALESCE(CONVERT(nvarchar(33), oh.DateTimeApproved, 126), N''), N',',
+                        COALESCE(CONVERT(nvarchar(33), oh.DateTimeQuoteAccepted, 126), N''), N',',
+                        COALESCE(CONVERT(nvarchar(33), oh.DateTimeQuoteRejected, 126), N''), N',',
+                        dbo.[1782SalesJackCsvText](CONVERT(nvarchar(max), oh.Notes)), N',',
+                        CONVERT(nvarchar(5), oh.Deleted)
+                    )
+                FROM dbo.OrderHeader AS oh
+                INNER JOIN #SelectedOrders AS selected
+                    ON selected.OrderID = oh.OrderID;
+
+                EXEC dbo.[1782SalesJackWriteCsv]
+                    @DatasetName = N'OrderHeader',
+                    @RunTimestamp = @RunTimestamp,
+                    @HeaderLine = 'OrderID,OrderNumber,OrderType,OrderStatus,CustomerID,BranchID,SalesRepID,UserID,ContactID,ContactName,ContactNumber,ContactEmailAddress,SaleType,InvoiceID,Invoiced,TotalSellPrice,TotalMargin,DateRequired,DeliveryDate,DeliveryAddress,DeliveryAddressLine1,DeliveryAddressLine2,DeliveryAddressLine3,DeliveryCity,DeliveryCounty,DeliveryPostCode,DateTimeCreated,DateTimeLastModified,DateTimeApproved,DateTimeQuoteAccepted,DateTimeQuoteRejected,Notes,Deleted',
+                    @ExportMode = 'BUNDLE_REPLACE',
+                    @PrimaryKeyColumns = 'OrderID',
+                    @FileQualifier = @RangeQualifier;
+            END;
 
             /* OrderLine */
             TRUNCATE TABLE ##SalesJack1782ExportLines;
