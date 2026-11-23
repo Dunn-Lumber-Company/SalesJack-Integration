@@ -53,6 +53,9 @@ GO
       and OrderLinePriceInfo remain selected by an explicit parent
       OrderHeader.DateTimeLastModified range
 
+      OrderHeader.CustomerRef is appended as the last OrderHeader column
+      (2026-11-23, SalesJack request) so existing column positions are unchanged.
+
     Phase 7 dataset:
       Complete SalesAnalysis3 rows for an explicit DocumentDate range.
       Exact duplicate rows are preserved.
@@ -963,14 +966,15 @@ BEGIN
                     COALESCE(CONVERT(nvarchar(33), oh.DateTimeQuoteAccepted, 126), N''), N',',
                     COALESCE(CONVERT(nvarchar(33), oh.DateTimeQuoteRejected, 126), N''), N',',
                     dbo.[1782SalesJackCsvText](CONVERT(nvarchar(max), oh.Notes)), N',',
-                    CONVERT(nvarchar(5), oh.Deleted)
+                    CONVERT(nvarchar(5), oh.Deleted), N',',
+                    dbo.[1782SalesJackCsvText](oh.CustomerRef)
                 )
             FROM dbo.OrderHeader AS oh;
 
             EXEC dbo.[1782SalesJackWriteCsv]
                 @DatasetName = N'OrderHeader',
                 @RunTimestamp = @RunTimestamp,
-                @HeaderLine = 'OrderID,OrderNumber,OrderType,OrderStatus,CustomerID,BranchID,SalesRepID,UserID,ContactID,ContactName,ContactNumber,ContactEmailAddress,SaleType,InvoiceID,Invoiced,TotalSellPrice,TotalMargin,DateRequired,DeliveryDate,DeliveryAddress,DeliveryAddressLine1,DeliveryAddressLine2,DeliveryAddressLine3,DeliveryCity,DeliveryCounty,DeliveryPostCode,DateTimeCreated,DateTimeLastModified,DateTimeApproved,DateTimeQuoteAccepted,DateTimeQuoteRejected,Notes,Deleted',
+                @HeaderLine = 'OrderID,OrderNumber,OrderType,OrderStatus,CustomerID,BranchID,SalesRepID,UserID,ContactID,ContactName,ContactNumber,ContactEmailAddress,SaleType,InvoiceID,Invoiced,TotalSellPrice,TotalMargin,DateRequired,DeliveryDate,DeliveryAddress,DeliveryAddressLine1,DeliveryAddressLine2,DeliveryAddressLine3,DeliveryCity,DeliveryCounty,DeliveryPostCode,DateTimeCreated,DateTimeLastModified,DateTimeApproved,DateTimeQuoteAccepted,DateTimeQuoteRejected,Notes,Deleted,CustomerRef',
                 @ExportMode = 'FULL_REPLACE',
                 @PrimaryKeyColumns = 'OrderID';
 
@@ -1042,7 +1046,8 @@ BEGIN
                         COALESCE(CONVERT(nvarchar(33), oh.DateTimeQuoteAccepted, 126), N''), N',',
                         COALESCE(CONVERT(nvarchar(33), oh.DateTimeQuoteRejected, 126), N''), N',',
                         dbo.[1782SalesJackCsvText](CONVERT(nvarchar(max), oh.Notes)), N',',
-                        CONVERT(nvarchar(5), oh.Deleted)
+                        CONVERT(nvarchar(5), oh.Deleted), N',',
+                        dbo.[1782SalesJackCsvText](oh.CustomerRef)
                     )
                 FROM dbo.OrderHeader AS oh
                 INNER JOIN #SelectedOrders AS selected
@@ -1051,7 +1056,7 @@ BEGIN
                 EXEC dbo.[1782SalesJackWriteCsv]
                     @DatasetName = N'OrderHeader',
                     @RunTimestamp = @RunTimestamp,
-                    @HeaderLine = 'OrderID,OrderNumber,OrderType,OrderStatus,CustomerID,BranchID,SalesRepID,UserID,ContactID,ContactName,ContactNumber,ContactEmailAddress,SaleType,InvoiceID,Invoiced,TotalSellPrice,TotalMargin,DateRequired,DeliveryDate,DeliveryAddress,DeliveryAddressLine1,DeliveryAddressLine2,DeliveryAddressLine3,DeliveryCity,DeliveryCounty,DeliveryPostCode,DateTimeCreated,DateTimeLastModified,DateTimeApproved,DateTimeQuoteAccepted,DateTimeQuoteRejected,Notes,Deleted',
+                    @HeaderLine = 'OrderID,OrderNumber,OrderType,OrderStatus,CustomerID,BranchID,SalesRepID,UserID,ContactID,ContactName,ContactNumber,ContactEmailAddress,SaleType,InvoiceID,Invoiced,TotalSellPrice,TotalMargin,DateRequired,DeliveryDate,DeliveryAddress,DeliveryAddressLine1,DeliveryAddressLine2,DeliveryAddressLine3,DeliveryCity,DeliveryCounty,DeliveryPostCode,DateTimeCreated,DateTimeLastModified,DateTimeApproved,DateTimeQuoteAccepted,DateTimeQuoteRejected,Notes,Deleted,CustomerRef',
                     @ExportMode = 'BUNDLE_REPLACE',
                     @PrimaryKeyColumns = 'OrderID',
                     @FileQualifier = @RangeQualifier;
